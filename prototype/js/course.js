@@ -115,7 +115,7 @@ WP.course = (function () {
   })();
 
   return {
-    name: 'Bikkie Bay', number: 1, par: 4, tee, pin, green, lake, waterLevel, bounds, path, bunkers, trees,
+    name: 'Blossom Bay', number: 1, par: 4, tee, pin, green, lake, waterLevel, bounds, path, bunkers, trees,
     fairwayStartZ, cupRadius: 0.11, ballRadius: 0.0214, heightAt, normalAt, surfaceAt, nearest, ell
   };
 })();

@@ -45,7 +45,7 @@ WP.demo = (function () {
     const h = d.hole, cls = C.classes[classId], putting = !!C.clubs[h.clubIdx].putter;
     let power = null, error = wobble(putting ? 0.035 : 0.05) / cls.sweetMul * 0.8;
     await wait(1000);
-    if (h.stamina < cls.stamina * 0.45 && !h.drank && h.items.cordial) await use('cordial');
+    if (h.stamina < cls.stamina * 0.45 && !h.drank && h.items.sports) await use('sports');
 
     if (putting) {
       const p = readPutt();
@@ -92,14 +92,13 @@ WP.demo = (function () {
   }
 
   function begin() {
-    const ink = C.colors.ink;
     banner = document.createElement('div');
+    banner.className = 'glass';
     banner.style.cssText = 'position:fixed;left:1.8rem;top:18rem;z-index:50;display:flex;gap:12px;align-items:center;' +
-      'padding:6px 8px 6px 16px;border-radius:99px;background:' + C.colors.yellow + ';color:' + ink + ';border:3px solid ' + ink +
-      ';font:600 16px Fredoka,system-ui,sans-serif;white-space:nowrap';
+      "padding:6px 8px 6px 14px;color:#fff;font:600 16px 'Barlow Condensed','Segoe UI',sans-serif;white-space:nowrap";
     const btn = document.createElement('button');
     btn.textContent = 'Let me play';
-    btn.style.cssText = 'font:inherit;color:#fff;background:' + ink + ';border:0;border-radius:99px;padding:6px 14px;cursor:pointer';
+    btn.style.cssText = 'font:inherit;color:' + C.colors.ink + ';background:' + C.colors.cyan + ';border:0;border-radius:3px;padding:6px 14px;cursor:pointer';
     btn.onclick = () => { location.href = location.pathname; };
     banner.append(document.createElement('span'), btn);
     document.body.append(banner);

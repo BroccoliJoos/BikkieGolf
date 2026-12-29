@@ -5,15 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>UI test page</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,300;1,600;1,700&display=swap">
 <link rel="stylesheet" href="../css/style.css">
 <style>
-  /* Stand-in for the 3D view: sky, a treeline, and busy mown grass. */
+  /* Stand-in for the 3D view: hazy sky, a treeline, and mown grass. */
   #view { background:
-    radial-gradient(ellipse 9vw 16vh at 12% 50%, #46b04a 98%, transparent), radial-gradient(ellipse 7vw 13vh at 24% 50%, #ffb3d1 98%, transparent),
-    radial-gradient(ellipse 10vw 15vh at 80% 50%, #3a9a45 98%, transparent), radial-gradient(ellipse 6vw 12vh at 92% 50%, #ffb3d1 98%, transparent),
-    linear-gradient(#3fb6ff, #dff6ff 50%, transparent 50%),
-    repeating-linear-gradient(100deg, #8be05a 0 7vw, #7fd653 7vw 14vw); }
+    radial-gradient(ellipse 9vw 16vh at 12% 50%, #35552a 90%, transparent), radial-gradient(ellipse 7vw 13vh at 24% 50%, #dcaebc 90%, transparent),
+    radial-gradient(ellipse 10vw 15vh at 80% 50%, #2c4a2c 90%, transparent), radial-gradient(ellipse 14vw 9vh at 45% 17%, #ffffffd0 40%, transparent),
+    linear-gradient(#4f8fcb, #d5e4ea 50%, transparent 50%),
+    repeating-linear-gradient(100deg, #769c4a 0 7vw, #6e9445 7vw 14vw); }
   #dev { position: fixed; z-index: 99; left: 0; top: 45%; font: 13px/1.3 system-ui, sans-serif; }
   #dev > b { display: block; padding: 4px 8px; color: #fff; background: #000a; border-radius: 0 6px 6px 0; cursor: pointer; }
   #dev div { display: none; width: 280px; padding: 8px; background: #000c; border-radius: 0 8px 8px 0; }
@@ -39,7 +39,7 @@
     phase: 'aim', classId: 'balanced', strokes: 0, par: K.par, holeName: K.name, toPin: 331, pinRise: -1.6,
     lie: lieOf('tee'), wind: { speed: 4.2, rel: 0.9 }, club: null, clubs: [], putting: false, puttRange: 8,
     stamina: 86, staminaMax: 100, mentality: 72, mentalityMax: 100,
-    skill: { name: 'Bender', desc: 'Doubles curve and spin', armed: false, ok: true }, items: [], contact: { x: 0, y: 0 },
+    skill: { name: 'Shaper', desc: 'Doubles curve, adds spin', armed: false, ok: true }, items: [], contact: { x: 0, y: 0 },
     meter: { stage: 'idle', pos: 0, power: 0, sweet: .022, nice: .055, cap: 1, target: .86 },
     ball: { x: 0, z: 0 }, heading: -0.05, landing: { x: -10, z: -212 }, flight: null, tune: C.tune
   };
@@ -129,6 +129,7 @@
     flash: k => WP.ui.flash({ perfect: 'Perfect!', nice: 'Nice!', ok: 'OK', bad: 'Slice', info: 'Out of bounds: one stroke penalty', snack: 'Bikkie power!' }[k], k),
     overlap: () => { DEV.flash('perfect'); setTimeout(() => DEV.flash('snack'), 150); setTimeout(() => DEV.flash('info'), 300); setTimeout(() => DEV.flash('nice'), 450); },
     result: (n, best) => { DEV.aim(); s.phase = 'holed'; WP.ui.showResult({ strokes: n || 3, par: 4, term: { 1: 'Hole in one', 2: 'Eagle', 3: 'Birdie', 4: 'Par', 5: 'Bogey', 6: 'Double bogey' }[n || 3], isBest: best !== false, stats: { longest: 238.4, perfects: 2, putts: 1 }, classId: s.classId }); },
+    cinema: () => { DEV.aim(); WP.ui.cinema(true); setTimeout(() => DEV.flash('perfect'), 900); setTimeout(() => WP.ui.cinema(false), 3000); },
     tuning: () => WP.ui.toggleTuning()
   });
 
@@ -158,8 +159,9 @@
   const box = document.querySelector('#dev div');
   box.parentNode.addEventListener('pointerdown', e => e.stopPropagation());
   const add = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = () => { DEV.frozen = false; fn(); b.blur(); }; box.appendChild(b); };
-  ['title', 'aim', 'meter', 'loop', 'flight', 'putting', 'tired', 'bunker', 'tuning', 'overlap'].forEach(n => add(n, DEV[n]));
+  ['title', 'aim', 'meter', 'loop', 'flight', 'putting', 'tired', 'bunker', 'tuning', 'overlap', 'cinema'].forEach(n => add(n, DEV[n]));
   ['perfect', 'nice', 'ok', 'bad', 'info', 'snack'].forEach(k => add('flash ' + k, () => DEV.flash(k)));
+  add('small putt call', () => WP.ui.flash('PERFECT!', 'perfect', true));
   [1, 2, 3, 4, 6].forEach(n => add('result ' + n, () => DEV.result(n, n < 4)));
 
   DEV.title();

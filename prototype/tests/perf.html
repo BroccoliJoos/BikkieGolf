@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bikkie Golf frame rate</title>
+<style>body { margin: 0; font: 14px Consolas, monospace } iframe { width: 1920px; height: 1080px; border: 0; display: block } #out { white-space: pre-wrap; padding: 8px }</style>
+</head>
+<body>
+<!-- Lets watch mode play at 1920x1080 and counts real frames. Needs the local server (tools/serve.ps1). -->
+<div id="out">measuring...</div>
+<iframe id="game" src="../index.html?test#watch"></iframe>
+<script>
+const secs = +new URLSearchParams(location.search).get('s') || 20, out = document.getElementById('out');
+document.getElementById('game').onload = () => setTimeout(() => {
+  const w = document.getElementById('game').contentWindow, d = w.WP.game.debug, all = [], by = {};
+  let last = performance.now();
+  const t0 = last;
+  const gl = w.document.getElementById('view').getContext('webgl2'), info = gl.getExtension('WEBGL_debug_renderer_info');
+  const stats = a => { a = a.slice().sort((x, y) => x - y); return a.length + ' frames, ' + (1000 * a.length / a.reduce((s, v) => s + v, 0)).toFixed(1) + ' fps, median ' + a[a.length >> 1].toFixed(1) + ' ms, 99% under ' + a[Math.floor(a.length * 0.99)].toFixed(1) + ' ms, worst ' + a[a.length - 1].toFixed(1) + ' ms'; };
+  const tick = t => {
+    const dt = performance.now() - last;
+    last = performance.now();
+    const phase = d.shot && d.shot.cine ? 'cutscene' : d.phase;
+    all.push(dt); (by[phase] = by[phase] || []).push(dt);
+    if (last - t0 < secs * 1000) return w.requestAnimationFrame(tick);
+    out.textContent = 'DONE\n' + (info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '') + '\nall: ' + stats(all) + '\n' +
+      Object.keys(by).map(k => k + ': ' + stats(by[k])).join('\n') + '\nerror: ' + (w.document.getElementById('fatal').textContent || 'none');
+    document.title = out.textContent; // so a hidden browser can be read from outside
+  };
+  w.requestAnimationFrame(tick);
+}, 2500);
+</script>
+</body>
+</html>

@@ -16,8 +16,8 @@ One-hole browser prototype. It exists to answer one question: **does the swing f
 
 - Metres, seconds, y up. Heading in radians: `0` faces -z, positive turns right (+x).
   Direction = `(sin h, 0, -cos h)`.
-- Colours come from `WP.config.colors`. Look: bright, cel-shaded, chunky, sunny, playful. Dark ink outlines are welcome.
-- Every character is clearly an adult, in sporty golf clothes. Fun and expressive, never sexualised.
+- The look is defined in `ART.md`. Shared colours come from `WP.config.colors`.
+- Every character is clearly an adult, in sporty golf clothes, never sexualised.
 
 ## Files and owners
 
@@ -95,7 +95,7 @@ setWind({x, z})                            // flag and foliage follow it
 setBall(x, y, z, visible)                  // ball centre. Draw it bigger with distance so it is always visible
 setAim(points|null, landing|null)          // points: [{x,y,z}] dotted arc. landing: {x,y,z,r} ring laid on the terrain
 setPuttGrid(on, {x, z}, {x, z})            // slope grid between ball and pin, with dots drifting downhill
-trail(kind)                                // 'none' | 'normal' | 'perfect' | 'bikkie'. Ribbon behind the ball; setting restarts it
+trail(kind)                                // 'none' | 'normal' | 'boost' | 'perfect'. Streak behind the ball; setting restarts it
 burst(type, {x,y,z}, opts)                 // 'grass' 'sand' 'splash' 'leaves' 'crumbs' 'confetti' 'impact' 'perfect'
 setFlag(raised)                            // true lifts the flag out for putting
 ```
@@ -107,6 +107,7 @@ create(classId) -> {
   group,                 // THREE.Group. Origin = the ball's spot on the ground, local -z = target line.
                          // Right-handed: stands at local x of about -0.85, facing +x
   headPos(target),       // writes the head's world position into a THREE.Vector3
+  clubHeadPos(target),   // same for the club head
   setPose(name, v),      // 'address' v ignored | 'backswing' 0..1 | 'downswing' 0..1 (1 = contact) | 'follow' 0..1
   play(name, onDone),    // one-shots: 'eat' (bikkie), 'drink', 'celebrate', 'sad'. Then back to address
   setClub(clubId),       // driver/wood, iron, wedge, putter shapes. Putter uses a small pendulum stroke
@@ -142,6 +143,7 @@ showTitle(best)       // class picker. best = {power, balanced, accuracy} lowest
 showHud()
 update(state)         // every frame; touch the DOM only when something changed
 flash(text, kind)     // big shot call-out. kind: 'perfect' 'nice' 'ok' 'bad' 'info' 'snack'
+cinema(on)            // cutscene mode: hide the HUD, slide in letterbox bars, show a small "Click to skip"
 showResult({strokes, par, term, isBest, stats: {longest, perfects, putts}, classId})
 ```
 

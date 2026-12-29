@@ -7,32 +7,32 @@ WP.config = {
   // Multipliers are relative to Balanced.
   classes: {
     power: {
-      id: 'power', name: 'Power', golfer: 'Bazza',
-      blurb: 'Hits it a mile. Fast meter, small sweet spot.',
+      id: 'power', name: 'Power', golfer: 'Kaito',
+      blurb: 'Huge distance. Fast meter, small sweet spot.',
       carryMul: 1.12, meterSpeed: 1.18, sweetMul: 0.78, spreadMul: 1.5, curveMul: 1.0,
-      stamina: 120, mentality: 80, skill: 'boomer', color: '#ff5d73',
+      stamina: 120, mentality: 80, skill: 'overdrive', color: '#e0604c',
       bars: { power: 5, accuracy: 2, control: 3 }
     },
     balanced: {
-      id: 'balanced', name: 'Balanced', golfer: 'Sunny',
-      blurb: 'Good at everything. Bends the ball best.',
+      id: 'balanced', name: 'Balanced', golfer: 'Hana',
+      blurb: 'Good at everything. Shapes shots best.',
       carryMul: 1.0, meterSpeed: 1.0, sweetMul: 1.0, spreadMul: 1.0, curveMul: 1.25,
-      stamina: 100, mentality: 100, skill: 'bender', color: '#ffb11f',
+      stamina: 100, mentality: 100, skill: 'shaper', color: '#e9b44c',
       bars: { power: 3, accuracy: 3, control: 5 }
     },
     accuracy: {
       id: 'accuracy', name: 'Accuracy', golfer: 'Mika',
-      blurb: 'Shorter, but lands it on a dinner plate.',
+      blurb: 'Shorter, but lands it where it is aimed.',
       carryMul: 0.92, meterSpeed: 0.86, sweetMul: 1.35, spreadMul: 0.55, curveMul: 0.9,
-      stamina: 80, mentality: 120, skill: 'laser', color: '#1fa8ff',
+      stamina: 80, mentality: 120, skill: 'laser', color: '#4aa8d8',
       bars: { power: 2, accuracy: 5, control: 4 }
     }
   },
 
   skills: {
-    boomer: { id: 'boomer', name: 'Boomer', desc: '+12% distance, faster meter', stamina: 38, mentality: 0,
+    overdrive: { id: 'overdrive', name: 'Overdrive', desc: '+12% distance, faster meter', stamina: 38, mentality: 0,
       carryMul: 1.12, meterSpeed: 1.15 },
-    bender: { id: 'bender', name: 'Bender', desc: 'Doubles curve, adds spin', stamina: 18, mentality: 18,
+    shaper: { id: 'shaper', name: 'Shaper', desc: 'Doubles curve, adds spin', stamina: 18, mentality: 18,
       curveMul: 2.0, spinMul: 1.6 },
     laser: { id: 'laser', name: 'Laser', desc: 'Low, straight, cuts through wind', stamina: 0, mentality: 38,
       windMul: 0.35, spreadMul: 0.2, launchMul: 0.75 }
@@ -55,8 +55,8 @@ WP.config = {
   // One snack per shot, one drink per hole.
   items: {
     bikkie:  { id: 'bikkie',  name: 'Bikkie',  kind: 'snack', count: 2, desc: '+15% distance next shot', carryMul: 1.15 },
-    cuppa:   { id: 'cuppa',   name: 'Cuppa',   kind: 'drink', count: 1, desc: '+60 mentality', mentality: 60 },
-    cordial: { id: 'cordial', name: 'Cordial', kind: 'drink', count: 1, desc: '+60 stamina', stamina: 60 }
+    coffee:  { id: 'coffee',  name: 'Coffee',  kind: 'drink', count: 1, desc: '+60 mentality', mentality: 60 },
+    sports:  { id: 'sports',  name: 'Sports Drink', kind: 'drink', count: 1, desc: '+60 stamina', stamina: 60 }
   },
 
   // Meter position: 0 = impact line, 1 = full power. It runs 0 -> 1 -> back down to `end`.
@@ -89,11 +89,11 @@ WP.config = {
   wind: { min: 1, max: 7 }, // m/s
 
   // Live tuning, changed by the tuning panel.
-  tune: { meterSpeed: 1, sweet: 1, wind: 1, jiggle: 0.6, volume: 0.7 },
+  tune: { meterSpeed: 1, sweet: 1, wind: 1, jiggle: 0.6, volume: 0.7, cinema: 1 },
 
   colors: {
-    skyTop: '#3fb6ff', skyBottom: '#dff6ff', fairway: '#8be05a', green: '#a9f06d', fringe: '#7fd653',
-    rough: '#55b848', deep: '#3a9a45', tee: '#93e561', bunker: '#ffe6a8', water: '#2fb9e8',
-    coral: '#ff5d73', yellow: '#ffd23f', ink: '#1d2b4f', white: '#ffffff', pink: '#ffb3d1'
+    skyTop: '#4f8fcb', skyBottom: '#d5e4ea', fairway: '#769c4a', green: '#86ad58', fringe: '#6c9445',
+    rough: '#4f7534', deep: '#3d5b2b', tee: '#7ba350', bunker: '#e2d2ae', water: '#2c6a86',
+    coral: '#e0604c', yellow: '#f2c14e', lime: '#8fce52', cyan: '#5cc8ee', ink: '#0e1f2e', white: '#ffffff', pink: '#eab6c6'
   }
 };

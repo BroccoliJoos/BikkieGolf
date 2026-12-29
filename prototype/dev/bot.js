@@ -11,6 +11,7 @@ window.BOT = (function () {
     draw(on) { WP.world.render = on ? real.render : () => {}; WP.world.update = on ? real.update : () => {}; if (on) D().step(dt, 1); },
     start(id, wind) {
       WP.config.tune.volume = 0; WP.audio.setVolume(0);
+      WP.config.tune.cinema = this.cinema ? 1 : 0; // BOT.cinema = true to include perfect shot cutscenes
       D().manual(true); D().start(id);
       if (wind) D().wind(wind);
       D().step(dt, 50); // past the pause that ignores double-clicks on Play

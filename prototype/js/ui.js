@@ -1,10 +1,11 @@
-// Everything drawn over the 3D view: title, HUD, swing meter, call-outs, result card, tuning panel.
+// Everything drawn over the 3D view: title, HUD, swing meter, call-outs, cutscene bars, result card, tuning panel.
 window.WP = window.WP || {};
 
 WP.ui = (function () {
   const C = WP.config, K = WP.course;
   const SW = C.swing, SPAN = 1 - SW.end;
   const HALF_PI = Math.PI / 2;
+  const REACH = .72; // how far from the ball's middle the strike point can go, as a share of its radius
 
   let root, R = {}, H = {}; // R = named elements, H = handlers
   let titleOn = false, picked = 1;
@@ -34,86 +35,47 @@ WP.ui = (function () {
 
   // ---------- Icons ----------
 
-  const INK = C.colors.ink, CORAL = C.colors.coral, YEL = C.colors.yellow, SKY = C.colors.skyTop, PINK = C.colors.pink;
-  const svg = (box, body, c) => `<svg class="ico ${c || ''}" viewBox="${box}" aria-hidden="true" fill="none" stroke="${INK}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
-  const dimples = (cx, cy, r) => [[-.42, -.3], [.02, -.46], [.42, -.22], [-.5, .16], [-.06, 0], [.34, .22], [-.2, .46], [.16, .56]]
-    .map(p => `<circle cx="${cx + p[0] * r}" cy="${cy + p[1] * r}" r="${r * .085}" fill="#c3d5ea" stroke="none"/>`).join('');
-  const ballArt = (cx, cy, r, sw) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff" stroke-width="${sw || 3.4}"/>` +
-    `<path d="M${cx - r * .1} ${cy + r * .86}A${r * .88} ${r * .88} 0 0 0 ${cx + r * .86} ${cy - r * .1}A${r} ${r} 0 0 1 ${cx - r * .1} ${cy + r * .86}Z" fill="#cfe0f2" stroke="none"/>` + dimples(cx, cy, r);
+  // Plain glyphs in the current text colour. Items and clubs get a second quiet tone.
+  const INK = C.colors.ink, RED = C.colors.coral, GOLD = C.colors.yellow, CYAN = C.colors.cyan;
+  const svg = (box, body, w) => `<svg class="ico" viewBox="${box}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="${w || 2}" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+  const solid = d => `<path d="${d}" fill="currentColor" stroke="none"/>`;
+  const shape = (d, fill) => `<path d="${d}" fill="${fill}" stroke="none"/>`;
+  const shaft = '<path d="M57 3L46 28" stroke="#8fa9b8" stroke-width="2.8"/>';
 
   const ICON = {
-    bikkie: () => svg('0 0 48 48',
-      `<path d="M41.4 18.5A18.4 18.4 0 1 1 28.6 6.2A4.9 4.9 0 0 0 33.6 13.6A4.9 4.9 0 0 0 41.4 18.5Z" fill="#eeb05c"/>
-       <path d="M10 29a15 15 0 0 0 22 7" stroke="#c98435" stroke-width="3"/>
-       <g fill="#6d3b20" stroke="none"><circle cx="18" cy="17" r="3.2"/><circle cx="28" cy="22.5" r="3"/><circle cx="16" cy="28" r="2.9"/><circle cx="26" cy="33" r="3.1"/><circle cx="35" cy="28" r="2.5"/></g>`),
-    cuppa: () => svg('0 0 48 48',
-      `<path d="M34 23h4.5a5.5 5.5 0 0 1 0 11H33" stroke-width="3.6"/>
-       <path d="M8 19h27v13a9 9 0 0 1-9 9h-9a9 9 0 0 1-9-9Z" fill="#fff"/>
-       <path d="M9.7 27h23.6v5H9.7Z" fill="${CORAL}" stroke="none"/>
-       <ellipse cx="21.5" cy="19" rx="13.5" ry="3.8" fill="#c9854a"/>
-       <path d="M16 11c-2.5-2.5 2.5-4 0-7M26 11c-2.5-2.5 2.5-4 0-7"/>`),
-    cordial: () => svg('0 0 48 48',
-      `<path d="M29 14L35 3.5h6" stroke="${INK}" stroke-width="6.5"/><path d="M29 14L35 3.5h6" stroke="${YEL}" stroke-width="2.6"/>
-       <path d="M10 13h28l-3.6 27a4.5 4.5 0 0 1-4.4 4H18a4.5 4.5 0 0 1-4.4-4Z" fill="#eafaff"/>
-       <path d="M12.8 21h22.4l-2.5 18.5a3 3 0 0 1-3 2.7H18.3a3 3 0 0 1-3-2.7Z" fill="${CORAL}" stroke="none"/>
-       <rect x="17" y="24" width="7" height="7" rx="1.5" fill="#ffd9e0" stroke="none" transform="rotate(-12 20 27)"/>
-       <rect x="25" y="29" width="6.5" height="6.5" rx="1.5" fill="#ffd9e0" stroke="none" transform="rotate(14 28 32)"/>
-       <path d="M10 13h28l-3.6 27a4.5 4.5 0 0 1-4.4 4H18a4.5 4.5 0 0 1-4.4-4Z"/>`),
-    flag: () => svg('0 0 48 48',
-      `<ellipse cx="19" cy="41" rx="11" ry="3.6" fill="#7fd653"/><path d="M17 41V6" stroke-width="4.2"/>
-       <path d="M18 7.5L41 15.5L18 24Z" fill="${CORAL}"/>`),
-    arrow: () => svg('0 0 48 48', `<path class="arrow-fill" d="M24 4L41 23H31.5V43H16.5V23H7Z" stroke-width="4"/>`),
-    up: () => svg('0 0 24 24', `<path d="M4 16L12 7l8 9" stroke-width="4.6"/>`),
-    down: () => svg('0 0 24 24', `<path d="M4 8l8 9 8-9" stroke-width="4.6"/>`),
-    left: () => svg('0 0 24 24', `<path d="M15.5 4L7 12l8.5 8" stroke-width="4.6"/>`),
-    right: () => svg('0 0 24 24', `<path d="M8.5 4L17 12l-8.5 8" stroke-width="4.6"/>`),
-    bolt: () => svg('0 0 48 48', `<path d="M28 3L9 27h12l-3 18L39 20H26Z" fill="${YEL}" stroke-width="4"/>`),
-    mind: () => svg('0 0 48 48', `<path d="M24 4C26 17 31 22 44 24C31 26 26 31 24 44C22 31 17 26 4 24C17 22 22 17 24 4Z" fill="#8fdcff" stroke-width="4"/>`),
-    lock: () => svg('0 0 24 24', `<path d="M7.5 11V8a4.5 4.5 0 0 1 9 0v3" stroke="#fff" stroke-width="2.6"/><rect x="5" y="11" width="14" height="9" rx="2.5" fill="#fff" stroke="none"/>`),
-    crown: () => svg('0 0 48 48', `<path d="M7 38L4 14l12 9L24 8l8 15 12-9-3 24Z" fill="${YEL}"/><path d="M9 38h30" stroke-width="4"/>`),
-    warn: () => svg('0 0 48 48', `<path d="M24 5L45 42H3Z" fill="${YEL}"/><path d="M24 18v11" stroke-width="5"/><circle cx="24" cy="36" r="1.2" fill="${INK}"/>`),
+    // items
+    bikkie: () => svg('0 0 24 24', `<g transform="rotate(-16 12 12)" stroke="none"><rect x="2.5" y="6.6" width="19" height="11.6" rx="1.8" fill="#a87643"/><rect x="2.5" y="5.6" width="19" height="11.2" rx="1.8" fill="#ddb27c"/>
+      <g fill="#94673a">${[7, 12, 17].map(x => `<circle cx="${x}" cy="9.2" r=".9"/><circle cx="${x}" cy="13.2" r=".9"/>`).join('')}</g></g>`),
+    coffee: () => svg('0 0 24 24', shape('M6 8h12l-1.3 12.6a1 1 0 0 1-1 .9H8.3a1 1 0 0 1-1-.9Z', '#e6edf1') + shape('M6.4 11.6h11.2l-.55 5.4H6.95Z', '#8d6a49') + shape('M5 5.4h14V8H5Z', '#5f7b8b') + shape('M7.2 3h9.6l.7 2.4h-11Z', '#7f9bab')),
+    sports: () => svg('0 0 24 24', shape('M8.6 8h6.8a2 2 0 0 1 2 2v10a1.6 1.6 0 0 1-1.6 1.6H8.2A1.6 1.6 0 0 1 6.6 20V10a2 2 0 0 1 2-2Z', '#4fb3d9') + shape('M6.6 11.8h10.8v5.6H6.6Z', '#e6edf1') + shape('M8.4 5h7.2v3H8.4Z', '#e6edf1') + shape('M10.4 2.2h3.2V5h-3.2Z', RED) + shape('M13 12.2l-3 2.9h1.8l-.8 1.9 3-2.9h-1.8Z', '#2b7ea3')),
+    // signs
+    flag: () => svg('0 0 24 24', '<path d="M7 21.5V2.5"/>' + shape('M8 3.2L19.5 7L8 10.8Z', RED)),
+    arrow: () => svg('0 0 48 48', '<path class="arrow-fill" d="M24 2L36.5 19.5H28.2V46H19.8V19.5H11.5Z" stroke="none"/>'),
+    up: () => svg('0 0 24 24', '<path d="M5 15.5L12 8.5l7 7"/>', 2.6),
+    down: () => svg('0 0 24 24', '<path d="M5 8.5l7 7 7-7"/>', 2.6),
+    left: () => svg('0 0 24 24', '<path d="M15 5l-7 7 7 7"/>', 2.6),
+    right: () => svg('0 0 24 24', '<path d="M9 5l7 7-7 7"/>', 2.6),
+    close: () => svg('0 0 24 24', '<path d="M5 5l14 14M19 5L5 19"/>', 2.4),
+    bolt: () => svg('0 0 24 24', solid('M13.8 1.5L4.5 13.6h6L9.2 22.5 19.5 9.8h-6.7Z')),
+    mind: () => svg('0 0 24 24', '<circle cx="12" cy="12" r="8.6"/><circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none"/>', 2.6),
+    lock: () => svg('0 0 24 24', '<path d="M8 11V8a4 4 0 0 1 8 0v3"/>' + solid('M5.5 10.8h13v9h-13Z')),
+    cup: () => svg('0 0 24 24', solid('M7 3h10v6.5a5 5 0 0 1-10 0Z') + '<path d="M7 5H3.8c0 3.2 1 5 3.7 5.4M17 5h3.2c0 3.2-1 5-3.7 5.4M12 14.5V19M8 20.5h8" stroke-width="1.8"/>'),
+    warn: () => svg('0 0 24 24', '<path d="M12 3.5L22 20.5H2ZM12 10v4.5M12 17.4v.1"/>'),
     // skills
-    boomer: () => svg('0 0 48 48',
-      `<path d="M24 2l5.5 9.5L40 8l-2 10.5L47 24l-9 5.5L40 40l-10.5-3.5L24 46l-5.5-9.5L8 40l2-10.5L1 24l9-5.5L8 8l10.5 3.5Z" fill="${YEL}" stroke-width="3"/>${ballArt(24, 24, 9.5, 3)}`),
-    bender: () => svg('0 0 48 48',
-      `<path d="M10 43C3 25 13 10 32 11" stroke-width="11"/><path d="M29 2.5L46 12L29 21.5Z" fill="${YEL}" stroke-width="3.4"/>
-       <path d="M10 43C3 25 13 10 32 11" stroke="${YEL}" stroke-width="5"/>${ballArt(30, 34, 9.5, 3)}`),
-    laser: () => svg('0 0 48 48',
-      `<circle cx="24" cy="24" r="16" fill="#fff"/><circle cx="24" cy="24" r="16" stroke="${INK}" stroke-width="8"/><circle cx="24" cy="24" r="16" stroke="${YEL}" stroke-width="3"/>
-       <path d="M24 2v10M24 36v10M2 24h10M36 24h10" stroke-width="4.2"/><circle cx="24" cy="24" r="5" fill="${CORAL}" stroke-width="3"/>`),
+    overdrive: () => svg('0 0 48 48', [0, 13, 26].map((x, i) => `<path d="M${3 + x} 10h7l9 14-9 14h-7l9-14Z" fill="currentColor" stroke="none" opacity="${[.4, .7, 1][i]}"/>`).join('')),
+    shaper: () => svg('0 0 48 48', '<path d="M9 40C4 21 17 10 34 12.5"/><path d="M12 36L36 30" stroke-dasharray="1 6" opacity=".7"/>' + solid('M32 4.5L45 13.5L31 20.5Z') + '<circle cx="9" cy="41" r="4" fill="currentColor" stroke="none"/>', 3.4),
+    laser: () => svg('0 0 48 48', '<circle cx="24" cy="24" r="13.5"/><path d="M24 3v13M24 32v13M3 24h13M32 24h13"/><circle cx="24" cy="24" r="3.2" fill="currentColor" stroke="none"/>', 3),
     // clubs
-    wood: () => svg('0 0 64 48', `<path d="M57 3L45 28" stroke-width="7.5"/><path d="M57 3L45 28" stroke="#dfe8f5" stroke-width="2.6"/>
-       <path d="M7 34C7 23 18 18 31 19c10 .8 17 6 18.5 13 .9 5-2 9-7 9H14c-5 0-7-3-7-7Z" fill="${CORAL}"/><path d="M15 29c3-3.5 8-5 14-4.8" stroke="#fff" stroke-width="3"/>`),
-    iron: () => svg('0 0 64 48', `<path d="M58 3L47 30" stroke-width="7.5"/><path d="M58 3L47 30" stroke="#dfe8f5" stroke-width="2.6"/>
-       <path d="M46 25l5 11c-1 3-4 5-8 5.5L16 44c-6 .4-9-4-6-9Z" fill="#e6eefb"/><path d="M20 38l22-5M19 34l22-6" stroke="#8ea3c7" stroke-width="2.2"/>`),
-    wedge: () => svg('0 0 64 48', `<path d="M58 3L48 28" stroke-width="7.5"/><path d="M58 3L48 28" stroke="#dfe8f5" stroke-width="2.6"/>
-       <path d="M46 19l7 15c0 5-5 9-12 9.5L21 45C10 45 6 36 12 29Z" fill="#ffe08a"/><path d="M21 38l24-4M18 33l25-6" stroke="#c79a2a" stroke-width="2.2"/>`),
-    putter: () => svg('0 0 64 48', `<path d="M45 3L40 29" stroke-width="7.5"/><path d="M45 3L40 29" stroke="#dfe8f5" stroke-width="2.6"/>
-       <rect x="9" y="28" width="42" height="13" rx="6" fill="${SKY}"/><path d="M30 29v8" stroke="#fff" stroke-width="3.4"/>`)
+    wood: () => svg('0 0 64 48', shaft + shape('M8 34C8 24 18 19 31 20c10 .8 17 5.5 18.4 12 .9 4.6-2 8.2-6.8 8.2H15c-5 0-7-2.4-7-6.2Z', '#d7e3ea') + shape('M8.2 35.6C16 38 34 38.2 49.5 34c-.2 3.7-2.9 6.2-6.9 6.2H15c-4 0-6.3-1.6-6.8-4.6Z', '#7d98a8') + `<path d="M22 24.5l7-.6" stroke="${RED}" stroke-width="2.2"/>`),
+    iron: () => svg('0 0 64 48', shaft + shape('M44.5 25l6.5 10.5c-1 3-4 5-8 5.5L16.5 43.5c-6 .4-9-4-6-8.5Z', '#d7e3ea') + '<path d="M20 37.5l24-5M19 34l21-5.5M22 40.5l22-3.8" stroke="#7d98a8" stroke-width="1.5"/>'),
+    wedge: () => svg('0 0 64 48', shaft + shape('M45 20l7.5 14c0 5-5 9-12 9.5L22 45C11 45 7 36.5 13 30Z', '#d7e3ea') + '<path d="M19 40l27-5M17 36l26-6M19 32l21-6" stroke="#7d98a8" stroke-width="1.5"/>'),
+    putter: () => svg('0 0 64 48', '<path d="M46 3L40 30" stroke="#8fa9b8" stroke-width="2.8"/>' + shape('M12 29h38a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3H15a6 6 0 0 1-6-6v-2a3 3 0 0 1 3-3Z', '#d7e3ea') + shape('M9 35h44v2a3 3 0 0 1-3 3H15c-3.6 0-6-2-6-5Z', '#7d98a8') + `<path d="M31 29v6" stroke="${RED}" stroke-width="2.2"/>`)
   };
   const clubIcon = id => id === 'PT' ? 'putter' : /W$/.test(id) && id !== '3W' ? 'wedge' : /I$/.test(id) ? 'iron' : 'wood';
 
-  // Big pictures on the class cards.
-  const HERO = {
-    power: () => svg('0 0 160 92',
-      `<path d="M4 24h26M0 46h20M8 70h24" stroke="#fff" stroke-width="5"/>
-       <path d="M112 12C82 4 62 16 26 12c12 8 14 12 8 18 -10 4 -18 4 -28 14 14 0 20 4 24 10 6 8 -2 14 -8 22 22 -8 52 14 88 4Z" fill="${CORAL}" stroke-width="4.4"/>
-       <path d="M112 24C90 20 76 28 54 26c8 6 8 10 2 14 -6 4 -10 4 -16 8 12 0 18 4 20 10 14 -2 30 10 52 10Z" fill="${YEL}" stroke="none"/>
-       ${ballArt(114, 46, 32, 4.6)}<path d="M100 39l11 5M128 39l-11 5" stroke-width="4.6"/>
-       <circle cx="106.5" cy="48.5" r="3" fill="${INK}" stroke="none"/><circle cx="121.5" cy="48.5" r="3" fill="${INK}" stroke="none"/><path d="M105 59c6-4 12-4 18 0" stroke-width="4"/>`),
-    balanced: () => svg('0 0 160 92',
-      `<path d="M10 80C16 34 58 8 104 22" stroke-width="21"/><path d="M10 80C16 34 58 8 104 22" stroke="#fff" stroke-width="12"/><path d="M14 80C22 40 60 16 104 25" stroke="${YEL}" stroke-width="5"/>
-       <path d="M36 74l3 7 7 3-7 3-3 7-3-7-7-3 7-3Z" fill="#fff" stroke-width="2.6"/><path d="M146 6l2.6 6 6 2.6-6 2.6-2.6 6-2.6-6-6-2.6 6-2.6Z" fill="#fff" stroke-width="2.6"/>
-       ${ballArt(112, 50, 32, 4.6)}<path d="M99 47c2-4 7-4 9 0M116 47c2-4 7-4 9 0" stroke-width="4.2"/><path d="M103 56c2 9 16 9 18 0Z" fill="${CORAL}" stroke-width="3.8"/>`),
-    accuracy: () => svg('0 0 160 92',
-      `<circle cx="102" cy="46" r="43" fill="#fff" stroke-width="4.6"/><circle cx="102" cy="46" r="33.5" fill="${CORAL}" stroke="none"/>
-       <path d="M2 46h64" stroke-width="13"/><path d="M2 46h64" stroke="${YEL}" stroke-width="6"/><path d="M14 28h26M8 64h24" stroke="#fff" stroke-width="5"/>
-       ${ballArt(102, 46, 26, 4.6)}<path d="M89 43h10M106 43h10" stroke-width="4.6"/><path d="M98 54h9" stroke-width="4.2"/>`)
-  };
-
   const key = k => `<kbd>${k}</kbd>`;
-  // Lettering in three stacked layers so outlines never cut into neighbouring letters.
-  const word = (t, c) => `<span class="word ${c || ''}"><span class="w-back" aria-hidden="true">${t}</span><span class="w-ink" aria-hidden="true">${t}</span><span class="w-face">${t}</span></span>`;
+  // Two layers: a soft dark halo that keeps the word readable on cloud or grass, then the coloured face.
+  const word = t => `<span class="word"><span class="w-back" aria-hidden="true">${t}</span><span class="w-face">${t}</span></span>`;
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   function termFor(strokes, par) {
@@ -125,122 +87,120 @@ WP.ui = (function () {
   // ---------- Markup ----------
 
   function titleMarkup() {
-    const letters = face => ['B', 'i', 'k', 'k', 'i', 'e', ' ', 'G', 'o', 'l', 'f'].map((ch, i) =>
-      ch === ' ' ? '<i class="gap"></i>' : ch === 'o' ? `<i class="l${i} cookie">${face ? ICON.bikkie() : ''}</i>` : `<i class="l${i}">${ch}</i>`).join('');
+    const names = C.title.split(' ');
     const cards = Object.keys(C.classes).map((id, i) => {
       const c = C.classes[id], s = C.skills[c.skill];
-      const bar = (label, n) => `<div class="stat"><span>${label}</span><span class="pips">${[1, 2, 3, 4, 5].map(k => `<i class="${k <= n ? 'on' : ''}"></i>`).join('')}</span></div>`;
-      return `<button class="card hit" tabindex="-1" type="button" data-class="${id}" style="--tone:${c.color}">
-        <span class="card-top"><span class="card-art">${HERO[id] ? HERO[id]() : ''}</span></span>
-        <span class="card-key">${i + 1}</span>
-        <span class="card-best" data-best="${id}" hidden></span>
-        <span class="card-body">
-          <span class="card-name">${c.name}</span><span class="card-golfer">${c.golfer}</span>
-          <span class="card-blurb">${c.blurb}</span>
-          <span class="card-stats">${bar('Power', c.bars.power)}${bar('Accuracy', c.bars.accuracy)}${bar('Control', c.bars.control)}</span>
-          <span class="card-skill"><span class="card-skill-ico">${ICON[s.id] ? ICON[s.id]() : ''}</span><span><b>${s.name}</b>${s.desc}</span></span>
-        </span>
+      const stat = (label, n) => `<span class="stat"><span>${label}</span><span class="pips">${[1, 2, 3, 4, 5].map(k => `<i class="${k <= n ? 'on' : ''}"></i>`).join('')}</span></span>`;
+      return `<button class="card glass hit" tabindex="-1" type="button" data-class="${id}" style="--tone:${c.color}">
+        <span class="card-who"><span class="card-role">${c.name}</span><span class="card-name">${c.golfer}</span><span class="card-blurb">${c.blurb}</span></span>
+        <span class="card-stats">${stat('Power', c.bars.power)}${stat('Accuracy', c.bars.accuracy)}${stat('Control', c.bars.control)}</span>
+        <span class="card-top"><span class="card-best" data-best="${id}" hidden></span>${key(i + 1)}</span>
+        <span class="card-skill"><span class="card-skill-ico">${ICON[s.id] ? ICON[s.id]() : ''}</span><span><b>${s.name}</b>${s.desc}</span></span>
         <span class="card-play">Play</span>
       </button>`;
     }).join('');
     return `<div class="title hit" data-ref="title" hidden>
-      <h1 class="logo" aria-label="${C.title}"><span class="lg-back" aria-hidden="true">${letters()}</span><span class="lg-ink" aria-hidden="true">${letters()}</span><span class="lg-face" aria-hidden="true">${letters(true)}</span></h1>
-      <p class="tag">Prototype: one hole, three golfers</p>
-      <div class="cards">${cards}</div>
-      <div class="howto">
+      <div class="brand"><h1 class="logo" aria-label="${C.title}"><b aria-hidden="true">${names[0]}</b><span aria-hidden="true">${names.slice(1).join(' ')}</span></h1>
+        <svg class="logo-arc" viewBox="0 0 440 74" aria-hidden="true" fill="none"><defs><linearGradient id="wpArc"><stop offset="0" stop-color="${GOLD}" stop-opacity="0"/><stop offset=".45" stop-color="${GOLD}"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>
+          <path d="M2 66C150 72 318 58 424 13C322 52 152 62 2 66Z" fill="url(#wpArc)"/><circle cx="428" cy="11" r="6" fill="#fff"/></svg>
+        <p class="tag">${K.name}<i></i>Prototype: one hole, three golfers</p></div>
+      <div class="pick"><h2>Choose your golfer</h2><div class="cards">${cards}</div></div>
+      <div class="howto glass">
         <div class="how-steps">
           <span class="how-title">Three clicks</span>
-          <span class="step"><b>1</b>Start</span><span class="step"><b>2</b>Set power</span><span class="step"><b>3</b>Stop on the <em>yellow</em></span>
+          <span class="step"><b>1</b>Start</span><span class="step"><b>2</b>Set power</span><span class="step"><b>3</b>Stop on the <em>gold</em></span>
         </div>
         <div class="how-keys">
           <span>${key('Space')} or click: swing</span><span>${key('A')}${key('D')} aim</span><span>${key('W')}${key('S')} club</span><span>${key('Q')} skill</span>
-          <span>${key('1')}${key('2')}${key('3')} snacks and drinks</span><span>${key('V')} look at pin</span><span>${key('R')} re-hit</span><span>${key('T')} tuning</span>
+          <span>${key('1')}${key('2')}${key('3')} items</span><span>${key('V')} look at pin</span><span>${key('R')} re-hit</span><span>${key('T')} tuning</span>
         </div>
       </div>
     </div>`;
   }
 
   function hudMarkup() {
-    const bar = (id, label, ico) => `<div class="bar ${id}" data-ref="${id}Bar"><span class="bar-ico">${ico}</span>
-      <span class="bar-track"><span class="bar-in"><i class="bar-fill" data-ref="${id}Fill"></i><i class="bar-spend" data-ref="${id}Spend"></i></span><span class="bar-label">${label}</span><b data-ref="${id}Num">0</b></span></div>`;
+    const bar = (id, label, ico) => `<div class="bar ${id}" data-ref="${id}Bar"><span class="bar-ico">${ico}</span><span class="bar-label">${label}</span>
+      <span class="bar-track"><i class="bar-fill" data-ref="${id}Fill"></i><i class="bar-spend" data-ref="${id}Spend"></i></span><b data-ref="${id}Num">0</b></div>`;
     const items = Object.keys(C.items).map((id, i) => `<button class="item hit" tabindex="-1" type="button" data-item="${id}" data-ref="item_${id}">
         <span class="item-ico">${ICON[id] ? ICON[id]() : ''}</span><span class="item-name">${C.items[id].name}</span>
-        <span class="count" data-ref="count_${id}">0</span><kbd data-ref="key_${id}">${i + 1}</kbd><span class="tip" data-ref="tip_${id}">${C.items[id].desc}</span></button>`).join('');
+        <span class="count">&times;<b data-ref="count_${id}">0</b></span><kbd data-ref="key_${id}">${i + 1}</kbd><span class="tip" data-ref="tip_${id}">${C.items[id].desc}</span></button>`).join('');
     const ticks = [.25, .5, .75, 1].map((p, i) => `<i class="tick" style="left:${pct(p)}%"></i><span class="tick-label" data-ref="tickLabel${i}" style="left:${pct(p)}%"><b data-ref="tick${i}">0</b> m</span>`).join('');
     const hint = (keys, label, attr) => `<span class="hint ${attr ? 'hit' : ''}" ${attr || ''}>${keys.map(key).join('')}<span ${label === 'Club' ? 'data-ref="clubHint"' : ''}>${label}</span></span>`;
 
     return `<div class="hud" data-ref="hud" hidden>
       <div class="tl">
-        <div class="hole"><div class="hole-num"><small>Hole</small><b>${K.number}</b></div>
-          <div class="plate hole-plate"><div class="unskew"><div class="hole-name" data-ref="holeName"></div>
-            <div class="hole-sub"><span class="par">Par <b data-ref="par">4</b></span><span class="strokes"><span data-ref="strokesWord">Strokes</span> <b data-ref="strokes">0</b></span></div></div></div></div>
-        <div class="who"><div class="who-badge" data-ref="whoBadge"></div>
-          <div class="bars">${bar('stamina', 'Stamina', ICON.bolt())}${bar('mentality', 'Mentality', ICON.mind())}</div></div>
-        <div class="low" data-ref="low" hidden>${ICON.warn()}<span data-ref="lowText"></span></div>
+        <div class="hole glass"><div class="hole-num"><small>Hole</small><b>${K.number}</b></div>
+          <div class="hole-info"><div class="hole-name" data-ref="holeName"></div>
+            <div class="hole-sub"><span class="par">Par <b data-ref="par">4</b></span><span class="strokes"><span data-ref="strokesWord">Strokes</span> <b data-ref="strokes">0</b></span></div></div></div>
+        <div class="who glass"><div class="who-badge" data-ref="whoBadge"></div>
+          <div class="bars"><div class="who-name"><b data-ref="whoName"></b><span data-ref="whoRole"></span></div>${bar('stamina', 'Stamina', ICON.bolt())}${bar('mentality', 'Mentality', ICON.mind())}</div></div>
+        <div class="low glass" data-ref="low" hidden>${ICON.warn()}<span data-ref="lowText"></span></div>
       </div>
 
-      <div class="wind" data-ref="wind"><div class="wind-disc"><i class="wind-n"></i><div class="wind-arrow" data-ref="windArrow">${ICON.arrow()}</div></div>
-        <div class="plate wind-plate"><div class="unskew"><div class="wind-speed"><b data-ref="windSpeed">0</b> m/s</div><div class="wind-word" data-ref="windWord"></div></div></div></div>
+      <div class="wind" data-ref="wind"><div class="wind-plate glass"><div class="wind-speed"><b data-ref="windSpeed">0</b> m/s</div><div class="wind-word" data-ref="windWord"></div></div>
+        <div class="wind-disc"><svg viewBox="-50 -50 100 100" aria-hidden="true" stroke="currentColor" fill="none">${Array.from({ length: 24 }, (_, i) => `<path d="M0 -45V${i % 6 ? -41 : -37}" transform="rotate(${i * 15})" stroke-width="${i % 6 ? 1.2 : 2.4}"/>`).join('')}</svg>
+          <div class="wind-arrow" data-ref="windArrow">${ICON.arrow()}</div></div></div>
 
       <div class="tr">
-        <button class="pin hit" tabindex="-1" type="button" data-ref="pin"><span class="plate pin-plate"></span>
+        <button class="pin glass hit" tabindex="-1" type="button" data-ref="pin">
           <span class="pin-flag">${ICON.flag()}</span><span class="pin-num"><b data-ref="toPin">0</b> m</span>
           <span class="pin-rise" data-ref="rise"><i class="tri"></i><b data-ref="riseNum">0</b> <span data-ref="riseWord"></span></span>${key('V')}</button>
-        <div class="map" data-ref="map"><canvas data-ref="mapCanvas"></canvas>
-          <button class="nudge l hit" tabindex="-1" type="button" data-aim="-1">${ICON.left()}</button><button class="nudge r hit" tabindex="-1" type="button" data-aim="1">${ICON.right()}</button></div>
+        <div class="map glass" data-ref="map"><canvas data-ref="mapCanvas"></canvas>
+          <div class="map-aim"><button class="nudge hit" tabindex="-1" type="button" data-aim="-1">${ICON.left()}${key('A')}</button><span>Aim</span><button class="nudge hit" tabindex="-1" type="button" data-aim="1">${key('D')}${ICON.right()}</button></div></div>
       </div>
 
       <div class="bl side">
-        <div class="lie" data-ref="lie"><i class="lie-dot" data-ref="lieDot"></i><b data-ref="lieName"></b><span class="lie-cost" data-ref="lieCost"></span></div>
+        <div class="lie glass" data-ref="lie"><i class="lie-dot" data-ref="lieDot"></i><b data-ref="lieName"></b><span class="lie-cost" data-ref="lieCost"></span></div>
         <div class="clubs" data-ref="clubs">
-          <button class="club-next up hit" tabindex="-1" type="button" data-club="1" data-ref="clubUp">${ICON.up()}<span data-ref="upName"></span><em data-ref="upDist"></em>${key('W')}</button>
-          <div class="club-main"><span class="club-art" data-ref="clubArt"></span><span class="club-info"><span class="club-name" data-ref="clubName"></span><span class="club-dist"><b data-ref="clubDist">0</b> m</span></span></div>
+          <button class="club-next up glass hit" tabindex="-1" type="button" data-club="1" data-ref="clubUp">${ICON.up()}<span data-ref="upName"></span><em data-ref="upDist"></em>${key('W')}</button>
+          <div class="club-main glass"><span class="club-art" data-ref="clubArt"></span><span class="club-info"><span class="club-name" data-ref="clubName"></span><span class="club-dist"><b data-ref="clubDist">0</b> m</span></span></div>
           <div class="ranges" data-ref="ranges">${C.puttRanges.map(r => `<i data-range="${r}">${r}</i>`).join('')}</div>
-          <button class="club-next down hit" tabindex="-1" type="button" data-club="-1" data-ref="clubDown">${ICON.down()}<span data-ref="downName"></span><em data-ref="downDist"></em>${key('S')}</button>
+          <button class="club-next down glass hit" tabindex="-1" type="button" data-club="-1" data-ref="clubDown">${ICON.down()}<span data-ref="downName"></span><em data-ref="downDist"></em>${key('S')}</button>
         </div>
       </div>
 
-      <div class="br side">
+      <div class="br side glass">
         <div class="br-top">
-          <button class="skill hit" tabindex="-1" type="button" data-ref="skill"><i class="skill-rays"></i><span class="skill-disc" data-ref="skillIco"></span>
-            <span class="ribbon" data-ref="skillName"></span><span class="skill-cost" data-ref="skillCost"></span>${key('Q')}<span class="tip" data-ref="skillTip"></span></button>
+          <button class="skill hit" tabindex="-1" type="button" data-ref="skill"><i class="skill-ring"></i><span class="skill-disc" data-ref="skillIco"></span>
+            <span class="caption"><span data-ref="skillName"></span><span class="skill-cost" data-ref="skillCost"></span></span>${key('Q')}<span class="tip" data-ref="skillTip"></span></button>
           <div class="contact hit" data-ref="contact"><svg viewBox="-50 -50 100 100" aria-hidden="true">${contactBall()}</svg><i class="contact-dot" data-ref="contactDot"></i>
-            <span class="ribbon" data-ref="contactWord">Centre</span><span class="tip">Where to strike the ball. Double-click for centre.</span></div>
+            <span class="caption" data-ref="contactWord">Centre</span><span class="tip">Where to strike the ball. Double-click for centre.</span></div>
         </div>
         <div class="items">${items}</div>
       </div>
 
       <div class="meter" data-ref="meter">
         <div class="prompt" data-ref="prompt">${key('Space')}<b data-ref="promptWord">Start</b></div>
-        <div class="m-frame"><div class="m-rail">
+        <div class="m-frame glass"><div class="m-rail">
           <div class="m-track"><i class="m-miss" data-ref="miss"></i>
             <div class="m-power" style="left:${pct(0)}%"><div class="m-clip" data-ref="fillClip"><i data-ref="fill"></i></div></div>
             <i class="m-cap" data-ref="cap" hidden>${ICON.lock()}</i>
             <i class="m-nice" data-ref="nice"></i><i class="m-sweet" data-ref="sweet"></i>
             <div class="m-smear" data-ref="smear"></div></div>
           ${ticks}
-          <i class="m-line" style="left:${pct(0)}%"></i><span class="m-line-label" style="left:${pct(0)}%">Perfect</span>
+          <i class="m-gate" data-ref="gate"></i><i class="m-line" style="left:${pct(0)}%"></i><span class="m-line-label" style="left:${pct(0)}%">Perfect</span>
           <div class="m-target" data-ref="target" hidden>${ICON.flag()}<i></i></div>
           <div class="m-locked" data-ref="locked" hidden><i></i><span><b data-ref="lockedNum">0</b> m</span></div>
           <div class="m-carriage" data-ref="cursor"><i class="m-cursor"></i></div>
         </div></div>
       </div>
 
-      <div class="flight away" data-ref="flight"><div class="plate"><div class="unskew">
-        <div class="fl"><small>Distance</small><span><b data-ref="flDist">0</b> m</span></div><i></i><div class="fl h"><small>Height</small><span><b data-ref="flHeight">0</b> m</span></div></div></div></div>
+      <div class="flight glass away" data-ref="flight">
+        <div class="fl"><small>Distance</small><span><b data-ref="flDist">0</b> m</span></div><i></i><div class="fl h"><small>Height</small><span><b data-ref="flHeight">0</b> m</span></div></div>
 
-      <div class="hints" data-ref="hints">${hint(['Space'], 'Swing')}${hint(['A', 'D'], 'Aim')}${hint(['W', 'S'], 'Club')}${hint(['Q'], 'Skill')}${hint(['1', '2', '3'], 'Items')}${hint(['V'], 'Look at pin')}${hint(['R'], 'Re-hit', 'data-do="rehit"')}${hint(['T'], 'Tuning', 'data-do="tune"')}</div>
+      <div class="hints glass" data-ref="hints">${hint(['Space'], 'Swing')}${hint(['A', 'D'], 'Aim')}${hint(['W', 'S'], 'Club')}${hint(['Q'], 'Skill')}${hint(['1', '2', '3'], 'Items')}${hint(['V'], 'Look at pin')}${hint(['R'], 'Re-hit', 'data-do="rehit"')}${hint(['T'], 'Tuning', 'data-do="tune"')}</div>
     </div>`;
   }
 
   function contactBall() {
     let d = '';
-    for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) {
-      const x = i * 10 + (j & 1 ? 5 : 0), y = j * 9, r = Math.hypot(x, y);
-      if (r < 41) d += `<ellipse cx="${x}" cy="${y}" rx="${3.1 - r * .018}" ry="${3.1 - r * .018}"/>`;
+    for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) {
+      const x = i * 8.6 + (j & 1 ? 4.3 : 0), y = j * 7.6, r = Math.hypot(x, y);
+      if (r < 42) d += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(2.9 - r * .022).toFixed(2)}"/>`;
     }
-    return `<circle r="46" fill="#fff" stroke="${INK}" stroke-width="5"/><path d="M-6 42A42 42 0 0 0 42 -6A46 46 0 0 1 -6 42Z" fill="#cfe0f2"/><g fill="#d5e2f1">${d}</g>
-      <path d="M0 -40V40M-40 0H40" stroke="${INK}" stroke-width="2" stroke-dasharray="3 5" opacity=".55"/>`;
+    return `<defs><radialGradient id="wpBall" cx=".36" cy=".3" r=".82"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#e3eaee"/><stop offset="1" stop-color="#8399a6"/></radialGradient></defs>
+      <circle r="46" fill="url(#wpBall)"/><g fill="#5d7584" opacity=".2">${d}</g>
+      <path d="M0 -40V40M-40 0H40" stroke="${INK}" stroke-width="1.2" opacity=".5"/><circle r="${46 * REACH}" fill="none" stroke="${INK}" stroke-width="1.2" stroke-dasharray="2 3" opacity=".45"/>`;
   }
 
   const TUNING = [
@@ -248,13 +208,16 @@ WP.ui = (function () {
     { k: 'sweet', label: 'Sweet spot size', min: .5, max: 2, step: .05 },
     { k: 'wind', label: 'Wind', min: 0, max: 2, step: .1 },
     { k: 'jiggle', label: 'Jiggle', min: 0, max: 1, step: .05, percent: true },
-    { k: 'volume', label: 'Volume', min: 0, max: 1, step: .05, percent: true }
+    { k: 'volume', label: 'Volume', min: 0, max: 1, step: .05, percent: true },
+    { k: 'cinema', label: 'Perfect cutscene', toggle: true }
   ];
 
   function tuningMarkup() {
-    return `<div class="tuning hit" data-ref="tuning" hidden><div class="tun-head"><b>Tuning</b><button class="x hit" tabindex="-1" type="button" data-do="tune" aria-label="Close">${svg('0 0 24 24', '<path d="M6 6l12 12M18 6L6 18" stroke-width="4.6"/>')}</button></div>
-      <p>For finding what feels good.</p>
-      ${TUNING.map(t => `<label class="tun"><span>${t.label}</span><b data-ref="tv_${t.k}"></b><input data-tune="${t.k}" data-ref="ti_${t.k}" type="range" tabindex="-1" min="${t.min}" max="${t.max}" step="${t.step}"></label>`).join('')}
+    const row = t => t.toggle
+      ? `<button class="tun switch hit" tabindex="-1" type="button" data-flip="${t.k}" data-ref="ti_${t.k}"><span>${t.label}</span><b data-ref="tv_${t.k}"></b><i></i></button>`
+      : `<label class="tun"><span>${t.label}</span><b data-ref="tv_${t.k}"></b><input data-tune="${t.k}" data-ref="ti_${t.k}" type="range" tabindex="-1" min="${t.min}" max="${t.max}" step="${t.step}"></label>`;
+    return `<div class="tuning glass hit" data-ref="tuning" hidden><div class="tun-head"><b>Tuning</b><button class="x hit" tabindex="-1" type="button" data-do="tune" aria-label="Close">${ICON.close()}</button></div>
+      <p>For finding what feels good.</p>${TUNING.map(row).join('')}
       <div class="tun-foot"><button class="btn small hit" tabindex="-1" type="button" data-do="copy" data-ref="copy">Copy settings</button><button class="btn small plain hit" tabindex="-1" type="button" data-do="resetTune">Reset</button></div></div>`;
   }
 
@@ -265,7 +228,8 @@ WP.ui = (function () {
     const doc = document.documentElement.style, c = C.colors;
     Object.keys(c).forEach(k => doc.setProperty('--' + k, c[k]));
 
-    root.innerHTML = hudMarkup() + '<div class="flashes" data-ref="flashes"></div>' + titleMarkup() +
+    root.innerHTML = hudMarkup() + '<div class="cine" aria-hidden="true"><i></i><i></i><span>Click to skip</span></div>' +
+      '<div class="flashes" data-ref="flashes"></div>' + titleMarkup() +
       '<div class="result hit" data-ref="result" hidden></div>' + tuningMarkup();
     R = {};
     root.querySelectorAll('[data-ref]').forEach(n => { R[n.dataset.ref] = n; });
@@ -304,6 +268,7 @@ WP.ui = (function () {
     else if (d.item) call('onItem', d.item);
     else if (d.club) call('onClub', +d.club);
     else if (b === R.skill) call('onSkill');
+    else if (d.flip) { setTune(d.flip, tune[d.flip] ? 0 : 1); call('onTune', d.flip, tune[d.flip]); }
     else if (d.do === 'rehit') call('onRehit');
     else if (d.do === 'tune') toggleTuning();
     else if (d.do === 'copy') copyTune();
@@ -338,7 +303,7 @@ WP.ui = (function () {
     const el = R.contact;
     let box = null;
     const send = e => {
-      const r = box.width / 2 * .8;
+      const r = box.width / 2 * REACH;
       let x = (e.clientX - box.left - box.width / 2) / r, y = -(e.clientY - box.top - box.height / 2) / r;
       const m = Math.hypot(x, y);
       if (m > 1) { x /= m; y /= m; }
@@ -375,36 +340,41 @@ WP.ui = (function () {
 
   function showTitle(best) {
     titleOn = true;
+    cinema(false);
     R.title.hidden = false; R.hud.hidden = true; R.result.hidden = true;
     clearFlashes();
     Object.keys(C.classes).forEach(id => {
       const n = root.querySelector(`[data-best="${id}"]`), b = best && best[id];
       n.hidden = !b;
-      if (b) n.innerHTML = `${ICON.crown()}<span>Best <b>${b}</b></span>`;
+      if (b) n.innerHTML = `${ICON.cup()}<span>Best <b>${b}</b></span>`;
     });
     pick(picked);
   }
 
   function showHud() {
     titleOn = false;
+    cinema(false);
     R.title.hidden = true; R.result.hidden = true; R.hud.hidden = false;
     cls(R.hud, 'under-result', false);
     mapDirty = true;
   }
 
+  // Cutscene mode. Shot call-outs still show on top of the bars.
+  function cinema(on) { cls(root, 'cinema', on); }
+
   function showResult(r) {
     titleOn = false;
+    cinema(false);
     R.title.hidden = true;
     const c = C.classes[r.classId] || C.classes.balanced, d = r.strokes - r.par, st = r.stats || {};
     const term = esc(r.term || termFor(r.strokes, r.par));
     const tone = d < 0 ? 'great' : d === 0 ? 'good' : 'over';
-    const bits = d <= 0 ? Array.from({ length: 26 }, (_, i) => {
-      const col = [CORAL, YEL, SKY, PINK, '#8be05a'][i % 5];
-      return `<i style="left:${(i * 37) % 100}%;background:${col};animation-delay:${-(i * .37) % 3.2}s;animation-duration:${2.6 + (i % 5) * .35}s"></i>`;
-    }).join('') : '';
-    R.result.innerHTML = `<div class="confetti">${bits}</div><div class="res ${tone}" style="--tone:${c.color}">
-        <div class="res-rays"></div>${r.isBest ? `<div class="res-best">${ICON.crown()}New best!</div>` : r.practice ? '<div class="res-best">Practice, not saved</div>' : ''}
-        <div class="res-term" style="font-size:${clamp(70 / Math.max(term.length, 5), 3.6, 9)}rem">${word(term)}</div>
+    // A few slow gold flecks for par or better.
+    const bits = d <= 0 ? Array.from({ length: 16 }, (_, i) =>
+      `<i style="left:${(i * 37) % 100}%;animation-delay:${-(i * .83) % 7}s;animation-duration:${6 + (i % 5) * .8}s"></i>`).join('') : '';
+    R.result.innerHTML = `<div class="flecks">${bits}</div><div class="res glass ${tone}" style="--tone:${c.color}">
+        <div class="res-head"><span class="res-where">Hole ${K.number}<i></i>${K.name}<i></i>${c.golfer}</span>${r.isBest ? `<span class="res-best">${ICON.cup()}New best!</span>` : r.practice ? '<span class="res-best plain">Practice, not saved</span>' : ''}</div>
+        <div class="res-term" style="font-size:${clamp(68 / Math.max(term.length, 5), 3.6, 6.6)}rem">${word(term)}</div>
         <div class="res-card">
           <div class="res-score"><b>${r.strokes}</b><span>${r.strokes === 1 ? 'stroke' : 'strokes'}<small>Par ${r.par}${d ? `, ${Math.abs(d)} ${d < 0 ? 'under' : 'over'}` : ''}</small></span></div>
           <div class="res-stats">
@@ -421,7 +391,7 @@ WP.ui = (function () {
 
   // Three lanes, so calls that overlap stack instead of drawing over each other.
   const lanes = [null, null, null];
-  const FLASH = { perfect: 9.4, nice: 7.4, ok: 5.6, bad: 6.4, info: 3.5, snack: 5.2 };
+  const FLASH = { perfect: 7.4, nice: 5.4, ok: 4.4, bad: 4.9, info: 2.5, snack: 3.6 };
 
   // small: a quieter version for putts, where the big one would cover the hole.
   function flash(t, kind, small) {
@@ -431,8 +401,8 @@ WP.ui = (function () {
     dropFlash(i);
     const n = document.createElement('div'), str = String(t);
     n.className = `flash k-${kind} lane${i}${small ? ' small' : ''}`;
-    n.style.fontSize = Math.min(small ? 4 : FLASH[kind], 88 / Math.max(str.length, 4)) + 'rem';
-    n.innerHTML = (kind === 'perfect' && !small ? '<i class="flash-rays"></i>' : '') + (kind === 'snack' ? ICON.bikkie() : '') + word(esc(str));
+    n.style.fontSize = Math.min(small ? Math.min(3.4, FLASH[kind]) : FLASH[kind], 88 / Math.max(str.length, 4)) + 'rem';
+    n.innerHTML = word(esc(str)) + (kind === 'perfect' ? '<i class="flash-line"></i>' : '');
     R.flashes.appendChild(n);
     const slot = lanes[i] = { n, t, at: performance.now(), timer: 0 };
     slot.timer = setTimeout(() => { if (lanes[i] === slot) dropFlash(i); }, 1250);
@@ -508,6 +478,7 @@ WP.ui = (function () {
 
     zone(R.nice, m.nice);
     zone(R.sweet, m.sweet);
+    zone(R.gate, m.sweet);
     style(R.miss, 'width', pct(-Math.min(m.nice, -SW.end)).toFixed(2) + '%');
 
     const full = s.putting ? s.puttRange : s.club ? s.club.dist : 0;
@@ -608,6 +579,7 @@ WP.ui = (function () {
     bar('mentality', s.mentality, s.mentalityMax, armed && sk ? sk.mentality : 0);
     if (cl) {
       html(R.whoBadge, cl.id, () => ICON[cl.skill] ? ICON[cl.skill]() : '');
+      text(R.whoName, cl.golfer); text(R.whoRole, cl.name);
       style(root, '--tone', cl.color);
     }
     // Under 10% is where the rules start to bite (see config.swing).
@@ -629,9 +601,9 @@ WP.ui = (function () {
 
   function updateKit(s) {
     if (s.skill) {
-      const cl = C.classes[s.classId], sk = C.skills[cl ? cl.skill : 'bender'];
+      const cl = C.classes[s.classId], sk = C.skills[cl ? cl.skill : 'shaper'];
       html(R.skillIco, sk.id, () => ICON[sk.id] ? ICON[sk.id]() : '');
-      html(R.skillCost, sk.id, () => (sk.stamina ? `<i>${ICON.bolt()}${sk.stamina}</i>` : '') + (sk.mentality ? `<i>${ICON.mind()}${sk.mentality}</i>` : ''));
+      html(R.skillCost, sk.id, () => (sk.stamina ? `<i>${ICON.bolt()}${sk.stamina}</i>` : '') + (sk.mentality ? `<i class="men">${ICON.mind()}${sk.mentality}</i>` : ''));
       text(R.skillName, s.skill.name); text(R.skillTip, s.skill.desc);
       cls(R.skill, 'armed', s.skill.armed); cls(R.skill, 'off', !s.skill.ok && !s.skill.armed);
     }
@@ -647,7 +619,7 @@ WP.ui = (function () {
       const x = s.contact.x, y = s.contact.y, n = R.contactDot;
       if (n._x !== x || n._y !== y) {
         n._x = x; n._y = y;
-        n.style.transform = `translate(${x * 2.95}rem,${-y * 2.95}rem)`;
+        n.style.transform = `translate(${x * REACH * 4.2}rem,${-y * REACH * 4.2}rem)`; // 4.2 = half of .contact
         const v = y > .12 ? 'Topspin' : y < -.12 ? 'Backspin' : '', h = x > .12 ? 'right' : x < -.12 ? 'left' : '';
         R.contactWord.textContent = v && h ? `${v === 'Topspin' ? 'Top' : 'Back'}, ${h}` : v || (h ? 'Curve ' + h : 'Centre');
         R.contact.classList.toggle('offset', !!(v || h));
@@ -662,8 +634,9 @@ WP.ui = (function () {
   const ux = (K.pin.x - K.tee.x) / holeLen, uz = (K.pin.z - K.tee.z) / holeLen;
   const along = (x, z) => (x - K.tee.x) * ux + (z - K.tee.z) * uz;
   const across = (x, z) => -(x - K.tee.x) * uz + (z - K.tee.z) * ux;
-  const MAP_W = 11.4, MAP_H = 22.6; // rem, must match .map in the stylesheet
+  const MAP_W = 11.4, MAP_H = 21; // rem, must match .map in the stylesheet
   const views = { hole: null, green: null };
+  const SHADE = 'rgba(9,20,30,.7)'; // soft dark edge under map markers
   let mapDirty = true, mapCtx = null;
   const drawn = { x: 0, z: 0, h: 0, lx: 0, lz: 0, d: 0, view: null, w: 0 };
 
@@ -687,34 +660,33 @@ WP.ui = (function () {
     const left = mid - w / scale / 2;
     const img = g.createImageData(w, h), px = img.data;
     const names = ['oob', 'deep', 'rough', 'fairway', 'fringe', 'tee', 'green', 'bunker', 'water'];
-    const rgb = names.map(n => hex(n === 'oob' ? '#2f8443' : C.colors[n]));
+    const rgb = names.map(n => hex(n === 'oob' ? '#2b4122' : C.colors[n]));
     const ids = new Uint8Array(w * h);
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const a = a1 - (j + .5) / scale, r = left + (i + .5) / scale;
       ids[j * w + i] = names.indexOf(K.surfaceAt(K.tee.x + a * ux - r * uz, K.tee.z + a * uz + r * ux));
     }
-    const ink = hex(INK), line = scale > 4 ? 2 : 1;
+    const line = scale > 4 ? 2 : 1;
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const o = j * w + i, id = ids[o];
       const e1 = ids[j * w + Math.min(w - 1, i + line)], e2 = ids[Math.min(h - 1, j + line) * w + i];
       const top = Math.max(id, e1, e2), edge = id !== e1 || id !== e2;
-      let c = rgb[id], m = 1;
-      if (edge && top >= 5) c = ink;                       // bold outline round tee, green, sand and water
-      else if (edge && top === 3) m = .72;                 // softer one round the fairway
-      else if ((id === 3 || id === 6) && Math.floor((a1 - j / scale) / (id === 3 ? 11 : 3)) & 1) m = .94; // mown stripes
+      const c = rgb[id];
+      let m = 1;
+      if (edge) m = top === 6 ? 1.22 : top >= 7 ? .7 : top === 5 ? 1.15 : top === 3 ? .88 : 1; // light rim on the green, shaded lip on sand and water
+      else if ((id === 3 || id === 6) && Math.floor((a1 - j / scale) / (id === 3 ? 11 : 3)) & 1) m = 1.07; // mown stripes
+      else if (id < 3) m = .96 + ((i * 7919 + j * 104729) % 97) / 97 * .08; // a little grain in the rough
       px[o * 4] = c[0] * m; px[o * 4 + 1] = c[1] * m; px[o * 4 + 2] = c[2] * m; px[o * 4 + 3] = 255;
     }
     g.putImageData(img, 0, 0);
 
     const v = { cv, left, top: a1, wide: w / scale, tall: h / scale };
-    g.lineWidth = scale > 4 ? 3 : 1.6; g.strokeStyle = INK;
+    const dot = (x, y, r, c) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = c; g.fill(); };
     K.trees.forEach(t => {
-      const x = (across(t.x, t.z) - left) * scale, y = (a1 - along(t.x, t.z)) * scale, r = t.canopyR * scale * 1.05;
-      g.beginPath(); g.arc(x, y, r, 0, 7);
-      g.fillStyle = t.kind === 'sakura' ? C.colors.pink : t.kind === 'pine' ? '#2c7d55' : '#46b04a';
-      g.fill(); g.stroke();
-      g.beginPath(); g.arc(x - r * .28, y - r * .3, r * .34, 0, 7);
-      g.fillStyle = 'rgba(255,255,255,.4)'; g.fill();
+      const x = (across(t.x, t.z) - left) * scale, y = (a1 - along(t.x, t.z)) * scale, r = t.canopyR * scale;
+      dot(x + r * .3, y + r * .4, r * 1.05, 'rgba(10,22,14,.45)');
+      dot(x, y, r, t.kind === 'sakura' ? '#c9909f' : t.kind === 'pine' ? '#26402b' : '#35552a');
+      dot(x - r * .22, y - r * .25, r * .58, t.kind === 'sakura' ? C.colors.pink : t.kind === 'pine' ? '#38593a' : '#4d7439');
     });
     return v;
   }
@@ -751,22 +723,22 @@ WP.ui = (function () {
       const ex = L ? lx : s.ball.x + Math.sin(s.heading) * reach, ez = L ? lz : s.ball.z - Math.cos(s.heading) * reach;
       const tx = X(ex, ez), ty = Y(ex, ez);
       g.beginPath(); g.moveTo(bx, by); g.lineTo(tx, ty);
-      g.strokeStyle = INK; g.lineWidth = u * .52; g.stroke();
-      g.setLineDash([u * .5, u * .62]);
-      g.strokeStyle = '#fff'; g.lineWidth = u * .24; g.stroke();
-      g.setLineDash([]);
-      ring(g, tx, ty, u * .72, u * .62, INK); ring(g, tx, ty, u * .72, u * .28, YEL);
+      g.strokeStyle = SHADE; g.lineWidth = u * .34; g.stroke();
+      g.strokeStyle = '#fff'; g.lineWidth = u * .13; g.stroke();
+      ring(g, tx, ty, u * .66, u * .4, SHADE); ring(g, tx, ty, u * .66, u * .18, CYAN);
+      g.beginPath(); g.arc(tx, ty, u * .14, 0, 7); g.fillStyle = CYAN; g.fill();
     }
 
     // Pin
-    const px = X(K.pin.x, K.pin.z), py = Y(K.pin.x, K.pin.z), f = u * 1.05;
-    g.beginPath(); g.arc(px, py, u * .22, 0, 7); g.fillStyle = INK; g.fill();
-    g.beginPath(); g.moveTo(px, py); g.lineTo(px, py - f * 1.9); g.strokeStyle = INK; g.lineWidth = u * .26; g.stroke();
+    const px = X(K.pin.x, K.pin.z), py = Y(K.pin.x, K.pin.z), f = u * .9;
+    g.beginPath(); g.moveTo(px, py); g.lineTo(px, py - f * 1.9);
+    g.strokeStyle = SHADE; g.lineWidth = u * .36; g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = u * .14; g.stroke();
     g.beginPath(); g.moveTo(px, py - f * 1.95); g.lineTo(px + f * 1.25, py - f * 1.45); g.lineTo(px, py - f * .95); g.closePath();
-    g.fillStyle = CORAL; g.lineWidth = u * .2; g.fill(); g.stroke();
+    g.strokeStyle = SHADE; g.lineWidth = u * .22; g.stroke(); g.fillStyle = RED; g.fill();
 
     // Ball
-    g.beginPath(); g.arc(bx, by, u * .52, 0, 7); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = INK; g.lineWidth = u * .26; g.stroke();
+    ring(g, bx, by, u * .42, u * .34, SHADE);
+    g.beginPath(); g.arc(bx, by, u * .4, 0, 7); g.fillStyle = '#fff'; g.fill();
   }
 
   function ring(g, x, y, r, w, c) { g.beginPath(); g.arc(x, y, r, 0, 7); g.strokeStyle = c; g.lineWidth = w; g.stroke(); }
@@ -777,9 +749,10 @@ WP.ui = (function () {
   const tidy = v => Math.round(v * 100) / 100;
 
   function setupTuning() {
-    tuneDefaults = Object.assign({}, C.tune);
+    tuneDefaults = Object.assign({ cinema: 1 }, C.tune);
     TUNING.forEach(t => {
       const n = R['ti_' + t.k];
+      if (t.toggle) return setTune(t.k, tuneDefaults[t.k]);
       n.addEventListener('input', () => { setTune(t.k, tidy(+n.value)); call('onTune', t.k, tune[t.k]); });
       ['pointerup', 'change'].forEach(e => n.addEventListener(e, () => n.blur())); // arrow keys belong to the game
       setTune(t.k, C.tune[t.k]);
@@ -790,6 +763,7 @@ WP.ui = (function () {
     if (tune[k] === v) return;
     tune[k] = v;
     const t = TUNING.find(x => x.k === k), n = R['ti_' + k];
+    if (t.toggle) { cls(n, 'on', v); R['tv_' + k].textContent = v ? 'On' : 'Off'; return; }
     if (+n.value !== v) n.value = v;
     n.style.setProperty('--p', (v - t.min) / (t.max - t.min));
     R['tv_' + k].textContent = t.percent ? Math.round(v * 100) + '%' : v.toFixed(2) + '\u00d7';
@@ -824,5 +798,5 @@ WP.ui = (function () {
     return show;
   }
 
-  return { init, showTitle, showHud, update, flash, showResult, toggleTuning };
+  return { init, showTitle, showHud, update, flash, showResult, toggleTuning, cinema };
 })();

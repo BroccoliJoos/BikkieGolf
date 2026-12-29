@@ -289,12 +289,12 @@
       check(true, name + ': carry ' + r.carry.toFixed(0) + ', ' + (e.water ? 'WATER' : e.surface) + ', ' + left.toFixed(0) + ' m to pin');
       return r;
     };
-    const safe = headingTo(real.tee, real.path[2]), pin = headingTo(real.tee, real.pin), K = C.classes, big = K.power.carryMul * C.skills.boomer.carryMul;
+    const safe = headingTo(real.tee, real.path[2]), pin = headingTo(real.tee, real.pin), K = C.classes, big = K.power.carryMul * C.skills.overdrive.carryMul;
     for (const id in K) drives(K[id].name + ' safe line', K[id].carryMul, safe);
     for (const id in K) drives(K[id].name + ' at pin', K[id].carryMul, pin);
     for (const id in K) drives(K[id].name + ' + Bikkie at pin', K[id].carryMul * C.items.bikkie.carryMul, pin);
-    drives('Power + Boomer at pin', big, pin);
-    const all = drives('Power + Bikkie + Boomer at pin', big * C.items.bikkie.carryMul, pin);
+    drives('Power + Overdrive at pin', big, pin);
+    const all = drives('Power + Bikkie + Overdrive at pin', big * C.items.bikkie.carryMul, pin);
     check(true, all.end.water ? 'the full combo CANNOT carry the lake' : 'the full combo carries the lake');
   });
 })();

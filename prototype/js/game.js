@@ -261,7 +261,7 @@ WP.game = (function () {
   function finishItem(it) {
     if (!eating) return;
     eating = null;
-    if (it.kind === 'snack') { hole.snack = it.id; WP.ui.flash('Bikkie smashed!', 'snack'); WP.audio.play('skill'); }
+    if (it.kind === 'snack') { hole.snack = it.id; WP.ui.flash('Bikkie! +15% distance', 'snack'); WP.audio.play('skill'); }
     else {
       hole.drank = true;
       if (it.stamina) hole.stamina = Math.min(cls.stamina, hole.stamina + it.stamina);
@@ -275,7 +275,11 @@ WP.game = (function () {
   // ---------- Swinging ----------
 
   function swingClick(t) {
-    if (phase === 'flight') { if (shot && phaseT > 0.6) shot.fast = true; return; } // not a late impact click
+    if (phase === 'flight') {
+      if (!shot || phaseT < 0.6) return; // a late impact click
+      if (shot.cine) endCine(); else shot.fast = true;
+      return;
+    }
     if (phase === 'aim') {
       if (t < readyAt) return; // the second half of a double-click on Play
       if (aimDirty) refreshAim();
@@ -332,34 +336,133 @@ WP.game = (function () {
     if (r.grade === 'perfect') hole.perfects++;
 
     const b = hole.ball, at = { x: b.x, y: course.heightAt(b.x, b.z) + 0.05, z: b.z }, big = !isPutt && r.power > 0.5;
-    const perfect = r.grade === 'perfect';
-    if (isPutt) WP.audio.play('putt', { power: r.power });
-    else {
-      WP.audio.play(perfect ? 'perfect' : 'hit', { power: r.power });
-      world.burst(surface === 'bunker' ? 'sand' : 'grass', at, { power: r.power });
-      world.burst(perfect ? 'perfect' : 'impact', at, { power: r.power });
-    }
-    // The hit: a tiny freeze and a kick of the camera, bigger when it was struck well.
-    hitstop = isPutt ? 0 : perfect ? 0.05 + 0.05 * r.power : missed ? 0 : 0.03;
-    if (big) shake = Math.max(shake, (perfect ? 0.5 : 0.28) * r.power);
-    world.trail(isPutt ? 'none' : hole.snack ? 'bikkie' : perfect ? 'perfect' : 'normal');
+    const perfect = r.grade === 'perfect', trail = isPutt ? 'none' : perfect ? 'perfect' : hole.snack || hole.skillOn ? 'boost' : 'normal';
     world.setAim(null, null);
     world.setPuttGrid(false);
 
     const side = r.offset > 0 ? 'Early' : 'Late';
     const call = { perfect: ['PERFECT!', 'perfect'], nice: ['Nice shot', 'nice'], ok: [side, 'ok'],
       bad: [isPutt ? (side === 'Early' ? 'Pulled it' : 'Pushed it') : side === 'Early' ? 'Hook!' : 'Slice!', 'bad'], miss: ['Mistimed!', 'bad'] }[r.grade];
-    WP.ui.flash(call[0], call[1], isPutt);
+    // Everything you see and hear at contact. A perfect shot saves it for the cutscene.
+    const strike = () => {
+      if (isPutt) WP.audio.play('putt', { power: r.power });
+      else {
+        WP.audio.play(perfect ? 'perfect' : 'hit', { power: r.power });
+        const scale = shot.cine ? 0.35 : 1; // the cutscene camera is very close
+        world.burst(surface === 'bunker' ? 'sand' : 'grass', at, { power: r.power, scale });
+        world.burst(perfect ? 'perfect' : 'impact', at, { power: r.power, scale });
+      }
+      world.trail(trail);
+      WP.ui.flash(call[0], call[1], isPutt);
+      if (big) shake = Math.max(shake, (perfect ? 0.5 : 0.28) * r.power);
+    };
 
     shot = { res, t: 0, i: 0, ev: 0, fast: false, isPutt, power: r.power, from: { x: b.x, z: b.z }, follow: 0,
-      pos: v3(at.x, at.y, at.z), dir: hole.heading, grade: r.grade };
+      pos: v3(at.x, at.y, at.z), dir: hole.heading, grade: r.grade, strike };
     if (!isPutt) hole.snack = null;
     setPhase('flight');
+    if (big && perfect && tune.cinema) return startCine(surface);
+    strike();
+    // A tiny freeze, longer when it was struck well.
+    hitstop = isPutt || missed ? 0 : perfect ? 0.05 + 0.05 * r.power : 0.03;
   }
 
-  function updateFlight(dt) {
+  // ---------- Perfect shot cutscene ----------
+  // The last part of the swing again, slowly, from four angles. Each cut poses the golfer and places the camera for
+  // k = 0..1. `ball` and `body` are how fast the ball's flight and the golfer's follow-through run.
+
+  const ease = k => k * k * (3 - 2 * k);
+  const CONTACT = 0.5; // where in the second cut the club meets the ball
+  const CUTS = [
+    { len: 0.8, ball: 0, body: 0, // low, from in front: the club starts down
+      play(k) {
+        golfer.setPose('downswing', 0.42 * k * k);
+        shootFrom(2.7 - 0.4 * ease(k), 0.5, 1.5, -0.75, 1.1, 0, 36);
+      } },
+    { len: 1.15, ball: 0.012, body: 0.12, // in the grass beside the ball: contact
+      play(k) {
+        const c = k / CONTACT, up = shot.cine.low;
+        if (c < 1) golfer.setPose('downswing', 0.42 + 0.58 * c * c);
+        shootFrom(0.62 - 0.08 * k, up, 0.12 + 0.1 * k, -0.1, 0.07 + up * 0.3, 0.02 + 0.12 * Math.max(0, k - CONTACT), 40);
+      } },
+    { len: 0.95, ball: 0.1, body: 0.5, // from behind and to the side: the finish, ball climbing away
+      play(k) {
+        shootFrom(1.7 - 0.3 * k, 0.75 + 0.2 * k, -3.1, -0.15, 1.25 + 0.5 * k, 3, 48);
+        cam.look.lerp(shot.pos, 0.25 * k);
+      } },
+    { len: 1.0, ball: 0.45, body: 1, // riding with the ball
+      play(k) {
+        const s = Math.sin(shot.dir), c = Math.cos(shot.dir), p = shot.pos, back = 1.5 + 3.5 * ease(k), side = 0.8 * (1 - ease(k));
+        cam.pos.set(p.x - s * back + c * side, p.y + 0.25 + 0.9 * k, p.z + c * back + s * side);
+        cam.look.set(p.x + s * 6, p.y + 0.4, p.z - c * 6);
+        cam.fov = 62 - 6 * k;
+      } }
+  ];
+
+  function shootFrom(right, up, fwd, lookRight, lookUp, lookFwd, fov) {
+    local(cam.pos, shot.from, hole.heading, right, up, fwd);
+    local(cam.look, shot.from, hole.heading, lookRight, lookUp, lookFwd);
+    cam.fov = fov;
+  }
+
+  const cinema = on => { if (WP.ui.cinema) WP.ui.cinema(on); };
+
+  function startCine(surface) {
+    // Long grass would hide a camera at ball height.
+    shot.cine = { cut: -1, t: 0, low: surface === 'tee' || surface === 'fairway' || surface === 'fringe' ? 0.1 : 0.26, freeze: 0 };
+    cinema(true);
+    nextCut();
+  }
+
+  function nextCut() {
+    const c = shot.cine;
+    c.cut++; c.t = 0;
+    if (c.cut >= CUTS.length) return endCine();
+    if (c.cut === 0) WP.audio.play('whoosh', { power: 0.5, pitch: 0.6 });
+    if (c.cut >= 1 && c.cut <= 2) WP.audio.play('whoosh', { power: 0.35, pitch: 0.8 });
+  }
+
+  function hitInCine() {
+    const c = shot.cine;
+    if (c.hit) return;
+    c.hit = true; c.freeze = 0.14;
+    golfer.setPose('downswing', 1);
+    shot.strike();
+  }
+
+  // Also used to skip: carries on from wherever the ball has got to.
+  function endCine() {
+    const riding = shot.cine.cut >= CUTS.length - 1;
+    hitInCine();
+    shot.cine = null;
+    cinema(false);
+    if (riding) shot.chase = 1; // the last cut already flies with the ball
+    else { aimCamera(); snapTo(); }
+  }
+
+  // Returns the speed the world should run at while the cutscene plays.
+  function updateCine(dt) {
+    const c = shot.cine;
+    if (c.freeze > 0) { c.freeze -= dt; return 0.02; }
+    const cut = CUTS[c.cut];
+    c.t += dt;
+    const k = Math.min(1, c.t / cut.len);
+    if (c.cut === 1 && k >= CONTACT) hitInCine();
+    if (c.hit) {
+      // The ride speeds up to normal so play carries on without a jump.
+      const ball = c.cut === 3 ? lerp(cut.ball, 1, ease(k)) : cut.ball;
+      updateFlight(dt * ball, dt * cut.body);
+      if (phase !== 'flight') { shot.cine = null; cinema(false); return 1; }
+    }
+    cut.play(k);
+    const speed = c.cut === 3 ? lerp(0.45, 1, k) : c.cut === 2 ? 0.35 : 0.15;
+    if (k >= 1) nextCut();
+    return speed;
+  }
+
+  function updateFlight(dt, bodyDt) {
     const p = shot.res.points, speed = shot.fast ? 3.5 : 1;
-    shot.follow = Math.min(1, shot.follow + dt / (shot.isPutt ? 0.45 : 0.6));
+    shot.follow = Math.min(1, shot.follow + (bodyDt == null ? dt : bodyDt) / (shot.isPutt ? 0.45 : 0.6));
     golfer.setPose('follow', shot.follow * (shot.isPutt ? shot.power : 1));
     shot.t = Math.min(shot.t + dt * speed, shot.res.duration);
     while (shot.i < p.length - 2 && p[shot.i + 1].t <= shot.t) shot.i++;
@@ -442,6 +545,7 @@ WP.game = (function () {
   function rehit() {
     if (!undo || !['aim', 'flight', 'settled'].includes(phase)) return;
     const first = !hole.practice, saved = undo;
+    cinema(false);
     hole = JSON.parse(JSON.stringify(saved));
     hole.practice = true;
     world.trail('none');
@@ -452,6 +556,7 @@ WP.game = (function () {
   }
 
   function backToTitle() {
+    cinema(false);
     setPhase('title');
     world.setAim(null, null); world.setPuttGrid(false); world.trail('none');
     world.setBall(0, 0, 0, false);
@@ -559,7 +664,7 @@ WP.game = (function () {
   }
 
   function applyCamera(dt) {
-    const floor = course.heightAt(cam.pos.x, cam.pos.z) + 0.35;
+    const floor = course.heightAt(cam.pos.x, cam.pos.z) + (shot && shot.cine ? 0.07 : 0.35);
     camera.position.copy(cam.pos);
     if (camera.position.y < floor) camera.position.y = floor;
     if (shake > 0.001) {
@@ -584,6 +689,7 @@ WP.game = (function () {
     clock += dt; phaseT += dt;
     if (hitstop > 0) { hitstop -= dt; applyCamera(dt); world.update(dt * 0.15, clock); world.render(); return; }
 
+    let speed = 1; // cutscenes slow the world down, never the camera or the controls
     if (phase === 'aim') {
       const dir = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
       if (dir) {
@@ -593,7 +699,7 @@ WP.game = (function () {
       } else keys.held = 0;
       if (aimDirty) refreshAim();
     } else if (phase === 'meter') updateMeter(now());
-    else if (phase === 'flight') updateFlight(dt);
+    else if (phase === 'flight') { if (shot.cine) speed = updateCine(dt); else updateFlight(dt); }
     else if (phase === 'settled' && shot && shot.tapIn) {
       if (phaseT > 0.9) { WP.audio.play('cup'); world.setBall(0, 0, 0, false); holeOut(); }
     } else if (phase === 'settled' && shot && shot.sulk) {
@@ -602,9 +708,9 @@ WP.game = (function () {
     } else if (phase === 'settled' && phaseT > (shot && shot.isPutt ? 0.8 : 1.5)) setupShot(true);
     else if (phase === 'holed' && hole.result && phaseT > 2.6) { WP.ui.showResult(hole.result); hole.result = null; }
 
-    if (golfer && golfer.group.visible) golfer.update(dt, windVec());
-    updateCamera(dt);
-    world.update(dt, clock);
+    if (golfer && golfer.group.visible) golfer.update(dt * speed, windVec());
+    if (shot && shot.cine) applyCamera(dt); else updateCamera(dt);
+    world.update(dt * speed, clock);
     world.render();
     if (phase !== 'title' && hole) WP.ui.update(hudState());
   }
