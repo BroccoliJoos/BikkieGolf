@@ -374,16 +374,16 @@ WP.game = (function () {
   const ease = k => k * k * (3 - 2 * k);
   const CONTACT = 0.5; // where in the second cut the club meets the ball
   const CUTS = [
-    { len: 0.8, ball: 0, body: 0, // low, from in front: the club starts down
+    { len: 0.8, ball: 0, body: 0, // chest height, from in front: the club starts down
       play(k) {
-        golfer.setPose('downswing', 0.42 * k * k);
-        shootFrom(2.7 - 0.4 * ease(k), 0.5, 1.5, -0.75, 1.1, 0, 36);
+        golfer.setPose('downswing', 0.55 * Math.pow(k, 1.6));
+        shootFrom(2.5 - 0.5 * ease(k), 1.15, 1.5, -0.7, 1.25, -0.05, 38);
       } },
-    { len: 1.15, ball: 0.012, body: 0.12, // in the grass beside the ball: contact
+    { len: 1.15, ball: 0.013, body: 0.015, // in the grass beside the ball: contact. The ball leaves faster than the club
       play(k) {
         const c = k / CONTACT, up = shot.cine.low;
-        if (c < 1) golfer.setPose('downswing', 0.42 + 0.58 * c * c);
-        shootFrom(0.62 - 0.08 * k, up, 0.12 + 0.1 * k, -0.1, 0.07 + up * 0.3, 0.02 + 0.12 * Math.max(0, k - CONTACT), 40);
+        if (c < 1) golfer.setPose('downswing', 0.55 + 0.45 * c * c);
+        shootFrom(0.6 - 0.08 * k, up + 0.05, 0.16 + 0.1 * k, -0.1, 0.02 + up * 0.3, 0.02 + 0.12 * Math.max(0, k - CONTACT), 30);
       } },
     { len: 0.95, ball: 0.1, body: 0.5, // from behind and to the side: the finish, ball climbing away
       play(k) {

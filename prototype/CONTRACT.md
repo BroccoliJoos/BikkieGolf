@@ -118,7 +118,7 @@ create(classId) -> {
 }
 ```
 
-`'eat'` lasts about 1.3 s with three visible chomps. It calls `opts.onBite(worldPos)` if `create(classId, {onBite})` was given.
+`'eat'` lasts about 1.1 s with two bites. It calls `opts.onBite(worldPos)` if `create(classId, {onBite})` was given.
 
 ## WP.audio
 
