@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Golfer workshop</title>
+<style>
+  body { margin: 0; overflow: hidden; font: 14px/1.4 system-ui; background: #bfeaff; color: #1d2b4f; }
+  canvas { display: block; }
+  #panel { position: fixed; left: 10px; top: 10px; background: #fffd; border: 2px solid #1d2b4f; border-radius: 12px; padding: 10px; width: 250px; }
+  #panel div { margin-bottom: 6px; } button { margin: 1px; } input[type=range] { width: 100%; }
+  body.bare #panel { display: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="panel">
+  <div>Swing <input id="swing" type="range" min="0" max="3" step="0.005" value="0"><span id="swingLabel">address</span></div>
+  <div>Power <input id="power" type="range" min="0" max="1" step="0.01" value="1"></div>
+  <div id="moves"></div>
+  <div id="clubs"></div>
+  <div>Jiggle <input id="jiggle" type="range" min="0" max="1" step="0.05" value="0.6"></div>
+  <div>Wind <input id="wind" type="range" min="-7" max="7" step="0.5" value="0"></div>
+  <div id="views"></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="../js/config.js"></script>
+<script src="../js/golfer.js"></script>
+<script>
+(function () {
+  const $ = id => document.getElementById(id), V = THREE.Vector3;
+  const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, preserveDrawingBuffer: true });
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const scene = new THREE.Scene(); scene.background = new THREE.Color('#bfeaff');
+  // Same light levels as the game world.
+  scene.add(new THREE.HemisphereLight('#ffffff', '#b8dca0', 1.9));
+  const sun = new THREE.DirectionalLight('#fff4dc', 2.1); sun.position.set(5, 9, 6); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 5, bottom: -5 }); sun.shadow.normalBias = 0.02; scene.add(sun);
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(30, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#8be05a' })); ground.receiveShadow = true; scene.add(ground);
+
+  const GAP = 2.2, wind = { x: 0, z: 0 }, bites = [];
+  const golfers = ['power', 'balanced', 'accuracy'].map((id, i) => {
+    const g = WP.golfer.create(id, { onBite: p => bites.push([id, p.x, p.y, p.z]) });
+    g.group.position.x = (i - 1) * GAP; scene.add(g.group);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.03, 20, 14), new THREE.MeshLambertMaterial({ color: '#ffffff' })); ball.position.set((i - 1) * GAP, 0.03, 0); ball.castShadow = true; scene.add(ball);
+    return g;
+  });
+
+  const cam = new THREE.PerspectiveCamera(40, 1, 0.05, 100), look = new V(-0.6, 0.9, 0), orbit = { a: 0.9, e: 0.18, d: 5.5 };
+  function place(c, a, e, d, t) { c.position.set(t.x + Math.sin(a) * Math.cos(e) * d, t.y + Math.sin(e) * d, t.z + Math.cos(a) * Math.cos(e) * d); c.lookAt(t); }
+  // Named views. front = golfer's front, side = from behind the target line, game = the play camera, snack and holed = the game's cameras for eating and for the end of the hole.
+  function view(c, name, i) {
+    const o = (i - 1) * GAP, b = golfers[i].debug.root.position;
+    c.fov = 40;
+    if (name === 'front') place(c, Math.PI / 2, 0.08, 3.1, look.set(o + b.x + 0.2, 0.92, b.z));
+    else if (name === 'back') place(c, -Math.PI / 2, 0.08, 3.1, look.set(o + b.x + 0.1, 0.92, b.z));
+    else if (name === 'side') place(c, 0, 0.05, 3.2, look.set(o + b.x + 0.35, 0.92, b.z));
+    else if (name === 'three') place(c, 0.75, 0.12, 3.3, look.set(o + b.x + 0.2, 0.95, b.z));
+    else if (name === 'face' || name === 'face34') { golfers[i].headPos(look); const q = golfers[i].debug.bones.head.getWorldQuaternion(new THREE.Quaternion()), f = new V(name === 'face' ? 0.12 : 0.75, 0.05, 1).normalize().applyQuaternion(q); c.position.copy(look).addScaledVector(f, 0.95); c.up.set(0, 1, 0); c.lookAt(look); }
+    else if (name === 'snack') { golfers[i].headPos(look); c.fov = 42; c.position.set(o + 1.15, look.y + 0.02, -0.55); look.y -= 0.12; c.lookAt(look); }
+    else if (name === 'holed') { c.fov = 46; c.position.set(o + Math.cos(0.9) * 4.2 - 0.4, 1.5, -Math.sin(0.9) * 4.2); c.lookAt(o - 0.4, 1.05, 0); }
+    else { c.fov = 55; c.position.set(o + 0.15, 1.7, 3.2); c.lookAt(o - 0.05, 0.95, -3); } // game
+    c.updateProjectionMatrix();
+  }
+  let fixed = null;
+  function frame() {
+    const w = innerWidth, h = innerHeight;
+    renderer.setScissorTest(false); renderer.setViewport(0, 0, w, h);
+    cam.aspect = w / h; if (fixed) view(cam, fixed.name, fixed.i); else { cam.fov = 40; place(cam, orbit.a, orbit.e, orbit.d, look); }
+    cam.updateProjectionMatrix(); renderer.render(scene, cam);
+  }
+  const small = new THREE.PerspectiveCamera(40, 1, 0.05, 100);
+  // Draws a grid of [view, golfer] cells. before(k) can pose things for each cell.
+  function sheet(cells, cols, before) {
+    const w = innerWidth, h = innerHeight, rows = Math.ceil(cells.length / cols), cw = w / cols, chh = h / rows;
+    renderer.setScissorTest(true);
+    cells.forEach((q, k) => {
+      if (before) before(k);
+      const x = (k % cols) * cw, y = h - (Math.floor(k / cols) + 1) * chh;
+      small.aspect = cw / chh; view(small, q[0], q[1]);
+      golfers.forEach((g, i) => { g.group.visible = i === q[1]; });
+      renderer.setViewport(x, y, cw, chh); renderer.setScissor(x, y, cw, chh); renderer.render(scene, small);
+    });
+    golfers.forEach(g => { g.group.visible = true; });
+    renderer.setScissorTest(false);
+  }
+
+  // Swings golfer g for real (springs and all) and stops at [pose, v]. amount = how far the backswing goes.
+  function swingTo(g, pose, v, amount) {
+    const go = (n, to, frames) => { for (let q = 0; q <= frames; q++) { g.setPose(n, to * q / frames); g.update(1 / 60, wind); } };
+    g.setPose('backswing', 0); // ends any one-shot that is still playing
+    g.setPose('address', 0); for (let q = 0; q < 40; q++) g.update(1 / 60, wind);
+    if (pose === 'address') return;
+    if (pose === 'backswing') return go('backswing', v * amount, Math.ceil(50 * v));
+    go('backswing', amount, 50);
+    if (pose === 'downswing') return go('downswing', v, Math.ceil(16 * v));
+    go('downswing', 1, 16); go('follow', v, Math.ceil(45 * v)); if (v === 1) for (let q = 0; q < 40; q++) g.update(1 / 60, wind);
+  }
+  const POSES = [['backswing', 0.34], ['backswing', 0.66], ['backswing', 1], ['downswing', 0.62], ['downswing', 0.84], ['downswing', 1], ['follow', 0.15], ['follow', 0.4], ['follow', 1]];
+  // Contact sheet of a swing. view: front, back, side, three, game. amount: 0..1 power.
+  function strip(i, name, amount, poses, cols) { const P = poses || POSES; sheet(P.map(() => [name, i]), cols || 3, k => swingTo(golfers[i], P[k][0], P[k][1], amount || 1)); }
+  // Contact sheet of a one-shot: play it and stop at each time.
+  function acts(i, name, act, times, cols) { sheet(times.map(() => [name, i]), cols || 3, k => { const g = golfers[i]; swingTo(g, 'address'); g.play(act); for (let t = 0; t < times[k] - 1e-6; t += 1 / 60) g.update(1 / 60, wind); }); }
+  // Club head distance from the ball (mm) at address and at contact after swings of several sizes, worst gap
+  // between a wrist and its hand, and the lowest the club head gets.
+  function measure() {
+    const p = new V(), out = [];
+    golfers.forEach((g, i) => {
+      const D = g.debug.D, off = () => { g.clubHeadPos(p); return Math.hypot(p.x - (i - 1) * GAP, p.y - 0.03, p.z) * 1000; };
+      for (const c of WP.config.clubs) {
+        let gap = 0, low = 9; const mm = [];
+        const go = (n, to, frames) => { for (let q = 0; q <= frames; q++) { g.setPose(n, to * q / frames); g.update(1 / 60, null); for (const h of g.debug.hands) gap = Math.max(gap, h.w.distanceTo(h.sh) - D.ua - D.fa); g.clubHeadPos(p); low = Math.min(low, p.y); } };
+        g.setClub(c.id); go('address', 0, 90); mm.push(off());
+        for (const a of [1, 0.75, 0.5, 0.3, 0.1]) { go('address', 0, 40); go('backswing', a, 30); go('downswing', 1, 20); mm.push(off()); go('follow', 1, 30); }
+        out.push(g.group.name + ' ' + c.id + ': ' + mm.map(q => q.toFixed(0)).join(' ') + ' mm, gap ' + (gap * 1000).toFixed(1) + ', low ' + low.toFixed(3) + ', stands at ' + g.debug.root.position.x.toFixed(2));
+      }
+      g.setClub('DR'); g.setPose('address', 0);
+    });
+    return out.join('\n');
+  }
+
+  // Sudden pose changes that whip the hair and cloth. Each one gets a golfer who has been settled in a pose.
+  const JOLTS = {
+    eat: g => g.play('eat'), drink: g => g.play('drink'), celebrate: g => g.play('celebrate'), sad: g => g.play('sad'),
+    finishToAddress: g => { swingTo(g, 'follow', 1, 1); g.setPose('address', 0); }, topToAddress: g => { swingTo(g, 'backswing', 1, 1); g.setPose('address', 0); },
+    sadToEat: g => { g.play('sad'); for (let k = 0; k < 40; k++) g.update(1 / 60, wind); g.play('eat'); }, restart: g => { g.group.position.x += 40; g.setPose('address', 0); }, spin: g => { g.group.rotation.y += 2.5; }
+  };
+  // Worst case over every jolt, step size and jiggle: strand stretch (mm), bend from rest (degrees), how far the
+  // tip gets above the middle of the head (m), and how much of its allowed travel each soft part uses.
+  function jolt() {
+    const a = new V(), b = new V(), h = new V(), q = new THREE.Quaternion(), qi = new THREE.Quaternion(), rows = [];
+    golfers.forEach((g, i) => {
+      const d = g.debug, was = g.group.position.x, worst = {};
+      const note = (k, v, tag) => { if (!(v <= (worst[k] || [-9])[0])) worst[k] = [v, tag]; };
+      for (const jig of [0, 0.6, 1]) for (const dt of [1 / 60, 1 / 30, 0.05]) for (const n in JOLTS) {
+        g.setJiggle(jig); swingTo(g, 'address'); JOLTS[n](g);
+        const tag = n + ' dt' + dt.toFixed(3) + ' j' + jig;
+        for (let t = 0; t < 1.8; t += dt) {
+          g.update(dt, null); g.headPos(h);
+          for (const c of d.chains) {
+            c.joint && q.copy(d.root.getWorldQuaternion(qi)).multiply(c.joint.q);
+            for (let k = 0; k < c.n; k++) {
+              c.bones[k].getWorldPosition(a);
+              if (k < c.n - 1) c.bones[k + 1].getWorldPosition(b); else b.copy(c.dir[k]).multiplyScalar(c.len[k]).applyQuaternion(c.bones[k].getWorldQuaternion(qi)).add(a);
+              note(c.name + ' stretch', Math.abs(a.distanceTo(b) - c.len[k]) * 1000, tag);
+              const m = b.clone().sub(a).normalize().dot(c.dir[k].clone().applyQuaternion(q));
+              note(c.name + ' bend' , Math.acos(Math.min(1, m)) * 180 / Math.PI, tag);
+              if (k === c.n - 1) note(c.name + ' tip', b.y - h.y, tag);
+            }
+          }
+          for (const s of d.softs) { a.copy(s.p).applyQuaternion(s.joint.q).add(s.joint.p); note(s.b.replace(/[FBLR]$/, '') + ' travel', a.distanceTo(s.bone.position) / s.max, tag); }
+        }
+        g.group.position.x = was; g.group.rotation.y = 0;
+      }
+      g.setJiggle(0.6); swingTo(g, 'address');
+      for (const k in worst) rows.push(g.group.name.slice(7) + ' ' + k + ' ' + worst[k][0].toFixed(2) + '  (' + worst[k][1] + ')');
+    });
+    return rows.join('\n');
+  }
+
+  function tick(dt) { for (const g of golfers) g.update(dt, wind); }
+  // t: 0 address, 0..1 backswing, 1..2 downswing, 2..3 follow-through, with the backswing going to `power`.
+  let power = 1;
+  function swing(t) {
+    const p = t <= 0 ? ['address', 0] : t <= 1 ? ['backswing', t * power] : t <= 2 ? ['downswing', t - 1] : ['follow', t - 2];
+    for (const g of golfers) g.setPose(p[0], p[1]);
+    $('swingLabel').textContent = p[0] + ' ' + p[1].toFixed(2);
+  }
+  const btn = (host, label, f) => { const b = document.createElement('button'); b.textContent = label; b.onclick = f; $(host).append(b); };
+  let run = -1;
+  btn('moves', 'swing', () => { run = 0; });
+  for (const n of ['eat', 'drink', 'celebrate', 'sad']) btn('moves', n, () => golfers.forEach(g => g.play(n)));
+  for (const c of WP.config.clubs) btn('clubs', c.id, () => golfers.forEach(g => g.setClub(c.id)));
+  for (const n of ['front', 'back', 'side', 'game', 'snack', 'holed', 'face']) btn('views', n, () => { fixed = { name: n, i: fixed ? (fixed.i + 1) % 3 : 1 }; });
+  btn('views', 'free', () => { fixed = null; look.set(-0.6, 0.9, 0); });
+  $('swing').oninput = e => swing(+e.target.value);
+  $('power').oninput = e => { power = +e.target.value; };
+  $('jiggle').oninput = e => golfers.forEach(g => g.setJiggle(+e.target.value));
+  $('wind').oninput = e => { wind.x = +e.target.value * 0.7; wind.z = +e.target.value * 0.7; };
+  let drag = null;
+  $('c').onpointerdown = e => { drag = [e.clientX, e.clientY]; fixed = null; };
+  onpointermove = e => { if (!drag) return; orbit.a -= (e.clientX - drag[0]) * 0.008; orbit.e = Math.max(-0.1, Math.min(1.4, orbit.e + (e.clientY - drag[1]) * 0.006)); drag = [e.clientX, e.clientY]; };
+  onpointerup = () => { drag = null; };
+  $('c').onwheel = e => { orbit.d = Math.max(0.6, Math.min(14, orbit.d * (1 + e.deltaY * 0.001))); };
+  onresize = () => { renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight); frame(); };
+  onresize();
+
+  let auto = true, last = performance.now();
+  function loop(now) {
+    requestAnimationFrame(loop); if (!auto) return;
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (run >= 0) { run += dt; const t = run < 0.95 ? run / 0.95 : run < 1.05 ? 1 : run < 1.33 ? 1 + (run - 1.05) / 0.28 : run < 2.2 ? 2 + (run - 1.33) / 0.87 : 3; swing(Math.max(0.001, t)); if (run > 3.6) { run = -1; swing(0); } }
+    tick(dt); frame();
+  }
+  requestAnimationFrame(loop);
+
+  window.DEV = {
+    THREE, golfers, strip, acts, swingTo, measure, jolt, scene, renderer, wind, bites, swing, tick, frame, sheet, view, orbit,
+    set power(v) { power = v; }, set auto(v) { auto = v; last = performance.now(); }, set fixed(v) { fixed = v; },
+    step(dt) { tick(dt || 1 / 60); frame(); },                           // advance once and draw
+    run(sec) { for (let t = 0; t < sec; t += 1 / 60) tick(1 / 60); frame(); }
+  };
+})();
+</script>
+</body>
+</html>

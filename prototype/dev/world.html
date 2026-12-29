@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>World check</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #cfeeff; font: 600 13px Fredoka, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+  #bar { position: fixed; left: 8px; bottom: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 4px; }
+  #bar button { font: inherit; border: 2px solid #1d2b4f; border-radius: 9px; background: #fff; color: #1d2b4f; padding: 3px 9px; cursor: pointer; }
+  #bar button:hover { background: #ffd23f; }
+  #info { position: fixed; right: 8px; top: 8px; background: #1d2b4fcc; color: #fff; padding: 6px 10px; border-radius: 9px; white-space: pre; }
+  .clean #bar, .clean #info { display: none; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="info"></div>
+<div id="bar"></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="../js/config.js"></script>
+<script src="../js/course.js"></script>
+<script src="../js/world.js"></script>
+<script>
+(function () {
+  const W = WP.world, C = WP.course, H = C.heightAt;
+  const { camera, renderer, scene } = W.init(document.getElementById('view'));
+  let time = 0, frames = 0, last = performance.now(), auto = true, flight = null, orbit = null, ms = 0;
+  const pin = C.pin, back = Math.atan2(pin.x, -pin.z);
+
+  // Each spot: ball position, then camera and where it looks. y is height above the ground there.
+  const putt = { x: pin.x - 6, z: pin.z + 5.5 };
+  const spots = {
+    'Behind tee': { ball: [0, 0], cam: [0.35, 1.7, 5.2], at: [0.3, -0.15, -9] },   // same as game.js
+    'Over lake': { ball: [30, -150], cam: [4, 26, -128], at: [62, -8, -235] },
+    'Behind green': { ball: [putt.x, putt.z], cam: [88, 6.5, -350], at: [60, -1, -300] },
+    'Putting': { ball: [putt.x, putt.z], cam: [putt.x - 2.9, 1.8, putt.z + 2.9], at: [pin.x - 4.4, 0, pin.z + 4] },
+    'Top-down': { ball: [0, 0], cam: [30, 400, -172], at: [30, 0, -174] },
+    'Approach': { ball: [10, -245], cam: [6, 2.2, -240], at: [60, 2, -308] },
+    'Rough': { ball: [-32, -180], cam: [-33.5, 1.4, -176.5], at: [10, 1.5, -262] },
+    'Clubhouse': { ball: [0, 0], cam: [-1, 2.4, -8], at: [5, 2.4, 14] },
+    'Title': { ball: [0, 0], cam: [-60, 38, -110], at: [30, 2, -210] },
+    'Cup': { ball: [pin.x - 0.5, pin.z + 0.2], cam: [pin.x - 0.9, 0.7, pin.z + 1.0], at: [pin.x, 0, pin.z] }
+  };
+  function cam(name) {
+    const s = typeof name === 'number' ? Object.values(spots)[name - 1] : spots[name];
+    flight = null; W.trail('none');
+    camera.position.set(s.cam[0], H(s.cam[0], s.cam[2]) + s.cam[1], s.cam[2]);
+    camera.lookAt(s.at[0], H(s.at[0], s.at[2]) + s.at[1], s.at[2]);
+    if (s.ball) W.setBall(s.ball[0], H(s.ball[0], s.ball[1]) + C.ballRadius, s.ball[1], true);
+    DEV.at = { x: s.ball[0], y: H(s.ball[0], s.ball[1]) + 0.05, z: s.ball[1] };
+  }
+  // A plain parabola, good enough for looking at trails and the aim arc.
+  function path(x0, z0, x1, z1, apex, n) {
+    const y0 = H(x0, z0), y1 = H(x1, z1);
+    return Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return { x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t + 4 * apex * t * (1 - t), z: z0 + (z1 - z0) * t }; });
+  }
+  function aim(on) {
+    const b = DEV.at, h = back - 0.35, x = b.x + Math.sin(h) * 200, z = b.z - Math.cos(h) * 200;
+    if (!on) return W.setAim(null, null);
+    W.setAim(path(b.x, b.z, x, z, 28, 240), { x, y: H(x, z), z, r: 7 });
+  }
+  function fly(kind) {
+    const b = DEV.at, h = back - 0.35; W.trail(kind);
+    flight = { p: path(b.x, b.z, b.x + Math.sin(h) * 200, b.z - Math.cos(h) * 200, 28, 300), i: 0 };
+  }
+  function step(dt) {
+    time += dt;
+    if (flight) {
+      flight.i = Math.min(flight.p.length - 1, flight.i + dt * 60); const p = flight.p[Math.floor(flight.i)];
+      W.setBall(p.x, p.y + C.ballRadius, p.z, true);
+    }
+    const t = performance.now(); W.update(dt, time); W.render(); ms = ms * 0.9 + (performance.now() - t) * 0.1;
+  }
+  const DEV = window.DEV = {
+    W, camera, renderer, scene, spots, cam, aim, fly, step, at: null,
+    run(seconds, dt) { for (let t = 0; t < seconds; t += dt || 1 / 60) step(dt || 1 / 60); },
+    grid(on) { W.setPuttGrid(on, { x: DEV.at.x, z: DEV.at.z }, C.pin); },
+    burst(type, o) { const y = type === 'crumbs' ? 1.5 : 0; W.burst(type, { x: DEV.at.x, y: DEV.at.y + y, z: DEV.at.z }, o); },
+    wind(s, a) { W.setWind({ x: Math.sin(a || 0) * s, z: -Math.cos(a || 0) * s }); },
+    auto(v) { auto = v; }, clean(v) { document.body.classList.toggle('clean', v); },
+    stats() { const d = W.debug(); return { buildMs: Math.round(d.buildMs), calls: d.calls, triangles: d.triangles, particles: d.particles, cpuMs: +ms.toFixed(2) }; }
+  };
+
+  const bar = document.getElementById('bar');
+  const button = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = () => { fn(); b.blur(); }; bar.append(b); };
+  Object.keys(spots).forEach((k, i) => button(i + 1 + ' ' + k, () => cam(k)));
+  ['grass', 'sand', 'splash', 'leaves', 'crumbs', 'confetti', 'impact', 'perfect'].forEach(k => button('* ' + k, () => DEV.burst(k)));
+  ['normal', 'perfect', 'bikkie'].forEach(k => button('~ ' + k, () => fly(k)));
+  let aimOn = false, gridOn = false, flagOn = false, w = 1;
+  button('Aim arc', () => aim(aimOn = !aimOn)); button('Putt grid', () => DEV.grid(gridOn = !gridOn));
+  button('Lift flag', () => W.setFlag(flagOn = !flagOn)); button('Wind', () => { w = (w + 2) % 9; DEV.wind(w, w); });
+  addEventListener('keydown', e => { const n = +e.key; if (n >= 1 && n <= Object.keys(spots).length) cam(n); });
+  addEventListener('resize', () => W.resize(innerWidth, innerHeight));
+  W.resize(innerWidth, innerHeight); DEV.wind(3, 0.8); cam(1);
+
+  let prev = performance.now();
+  (function loop(now) {
+    requestAnimationFrame(loop);
+    const t = performance.now(), dt = Math.min(0.05, (t - prev) / 1000); prev = t;
+    if (!auto) return;
+    step(dt); frames++;
+    if (t - last > 500) { const s = DEV.stats(); document.getElementById('info').textContent = `${Math.round(frames * 1000 / (t - last))} fps\n${s.cpuMs} ms script\n${s.calls} draw calls\n${(s.triangles / 1e6).toFixed(2)} M triangles\nbuilt in ${s.buildMs} ms`; frames = 0; last = t; }
+  })();
+})();
+</script>
+</body>
+</html>

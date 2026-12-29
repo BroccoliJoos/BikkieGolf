@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bikkie Golf prototype</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="ui"></div>
+<div id="fatal" hidden></div>
+<script>
+  // Say what went wrong instead of showing a blank page.
+  window.addEventListener('error', function (e) {
+    var f = document.getElementById('fatal');
+    f.hidden = false;
+    f.textContent = window.THREE ? 'Something broke: ' + e.message
+      : 'The 3D library could not load. Check your internet connection, then refresh.';
+  });
+</script>
+<!-- Classic scripts, so the game runs by double-clicking this file. -->
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/course.js"></script>
+<script src="js/physics.js"></script>
+<script src="js/swing.js"></script>
+<script src="js/world.js"></script>
+<script src="js/golfer.js"></script>
+<script>WP.golfer || document.write('<script src="dev/standin.js"><\/script>'); // until the real golfers are in</script>
+<script src="js/audio.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/game.js"></script>
+<script src="js/demo.js"></script>
+</body>
+</html>

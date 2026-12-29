@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI test page</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../css/style.css">
+<style>
+  /* Stand-in for the 3D view: sky, a treeline, and busy mown grass. */
+  #view { background:
+    radial-gradient(ellipse 9vw 16vh at 12% 50%, #46b04a 98%, transparent), radial-gradient(ellipse 7vw 13vh at 24% 50%, #ffb3d1 98%, transparent),
+    radial-gradient(ellipse 10vw 15vh at 80% 50%, #3a9a45 98%, transparent), radial-gradient(ellipse 6vw 12vh at 92% 50%, #ffb3d1 98%, transparent),
+    linear-gradient(#3fb6ff, #dff6ff 50%, transparent 50%),
+    repeating-linear-gradient(100deg, #8be05a 0 7vw, #7fd653 7vw 14vw); }
+  #dev { position: fixed; z-index: 99; left: 0; top: 45%; font: 13px/1.3 system-ui, sans-serif; }
+  #dev > b { display: block; padding: 4px 8px; color: #fff; background: #000a; border-radius: 0 6px 6px 0; cursor: pointer; }
+  #dev div { display: none; width: 280px; padding: 8px; background: #000c; border-radius: 0 8px 8px 0; }
+  #dev:hover div { display: block; }
+  #dev button { margin: 2px; font: inherit; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="ui"></div>
+<div id="fatal" hidden></div>
+<div id="dev"><b>Dev</b><div></div></div>
+<script src="../js/config.js"></script>
+<script src="../js/course.js"></script>
+<script src="../js/ui.js"></script>
+<script>
+(function () {
+  const C = WP.config, K = WP.course;
+  const clubsFor = id => C.clubs.map(c => ({ id: c.id, name: c.name, dist: c.carry * C.classes[id].carryMul }));
+  const lieOf = n => ({ name: n, label: C.surfaces[n].label, powerMul: C.surfaces[n].powerMul });
+
+  const s = {
+    phase: 'aim', classId: 'balanced', strokes: 0, par: K.par, holeName: K.name, toPin: 331, pinRise: -1.6,
+    lie: lieOf('tee'), wind: { speed: 4.2, rel: 0.9 }, club: null, clubs: [], putting: false, puttRange: 8,
+    stamina: 86, staminaMax: 100, mentality: 72, mentalityMax: 100,
+    skill: { name: 'Bender', desc: 'Doubles curve and spin', armed: false, ok: true }, items: [], contact: { x: 0, y: 0 },
+    meter: { stage: 'idle', pos: 0, power: 0, sweet: .022, nice: .055, cap: 1, target: .86 },
+    ball: { x: 0, z: 0 }, heading: -0.05, landing: { x: -10, z: -212 }, flight: null, tune: C.tune
+  };
+
+  const DEV = window.DEV = { state: s, log: [], running: false, auto: false, frozen: false };
+
+  DEV.reset = (id) => {
+    id = id || s.classId;
+    const c = C.classes[id], k = C.skills[c.skill];
+    Object.assign(s, { phase: 'aim', classId: id, strokes: 0, toPin: 331, pinRise: -1.6, lie: lieOf('tee'), putting: false,
+      stamina: c.stamina * .86, staminaMax: c.stamina, mentality: c.mentality * .72, mentalityMax: c.mentality, heading: -0.05, flight: null });
+    s.clubs = clubsFor(id); s.club = s.clubs[0];
+    s.ball = { x: 0, z: 0 }; s.landing = { x: -10, z: -212 }; s.contact = { x: 0, y: 0 };
+    s.skill = { name: k.name, desc: k.desc, armed: false, ok: true };
+    s.items = Object.keys(C.items).map((i, n) => ({ id: i, name: C.items[i].name, desc: C.items[i].desc, count: C.items[i].count, armed: false, ok: true, key: n + 1 }));
+    DEV.auto = false;
+    DEV.idle();
+    WP.ui.showHud();
+  };
+  DEV.idle = () => {
+    const c = C.classes[s.classId];
+    Object.assign(s.meter, { stage: 'idle', pos: 0, power: null, cap: 1, target: s.putting ? .55 : .86,
+      sweet: C.swing.sweet * c.sweetMul * C.tune.sweet, nice: C.swing.nice * c.sweetMul * C.tune.sweet });
+  };
+
+  // Same timing as the real swing: three clicks.
+  DEV.click = () => {
+    const m = s.meter;
+    if (s.phase === 'aim') { s.phase = 'meter'; m.stage = 'power'; m.pos = 0; m.power = null; }
+    else if (m.power == null) m.power = Math.min(m.pos, m.cap); // the cursor still climbs to the top first
+    else if (m.stage === 'return') DEV.strike();
+  };
+  DEV.strike = () => {
+    const m = s.meter, e = Math.abs(m.pos);
+    m.stage = 'done';
+    WP.ui.flash(e < m.sweet ? 'Perfect!' : e < m.nice ? 'Nice!' : m.pos <= C.swing.end ? 'Missed!' : m.pos > 0 ? 'Slice' : 'Hook', e < m.sweet ? 'perfect' : e < m.nice ? 'nice' : 'bad');
+    DEV.fly();
+  };
+  DEV.fly = () => { s.phase = 'flight'; s.flight = { dist: 0, height: 0 }; DEV.t0 = performance.now(); };
+
+  let last = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    if (DEV.frozen) { WP.ui.update(s); return; }
+    const m = s.meter, c = C.classes[s.classId], sp = c.meterSpeed * C.tune.meterSpeed;
+    if (m.stage === 'power' && s.phase === 'meter') {
+      m.pos += dt / C.swing.riseTime * sp;
+      if (DEV.auto && m.power == null && m.pos > .84) DEV.click();
+      if (m.pos >= 1) { m.pos = 1; m.stage = 'return'; }
+    } else if (m.stage === 'return' && s.phase === 'meter') {
+      m.pos -= dt / C.swing.returnTime * sp;
+      if (m.power == null && m.pos <= 0) { s.phase = 'aim'; DEV.idle(); }
+      else if (m.pos <= C.swing.end) { m.pos = C.swing.end; DEV.strike(); }
+      else if (DEV.auto && m.pos < .012) DEV.strike();
+    }
+    if (s.phase === 'flight') {
+      const T = s.putting ? 2.5 : 5, k = (performance.now() - DEV.t0) / 1000 / T;
+      if (k < 1) {
+        s.flight.dist = (s.putting ? 6 : 205) * (1 - Math.pow(1 - k, 1.6)); s.flight.height = s.putting ? 0 : 120 * k * (1 - k);
+        if (!s.putting) { s.ball.x = -10 * k; s.ball.z = -s.flight.dist; }
+      } else if (DEV.auto) { const a = DEV.auto; DEV.reset(); DEV.auto = a; setTimeout(() => { if (DEV.auto) DEV.click(); }, 700); }
+      else s.phase = 'settled';
+    }
+    WP.ui.update(s);
+  }
+
+  const near = (surf, x, z, toPin, club) => {
+    DEV.reset();
+    Object.assign(s, { strokes: 1, toPin, pinRise: 2.8, lie: lieOf(surf), ball: { x, z }, landing: { x: 66, z: -312 }, heading: Math.atan2(66 - x, z + 312) });
+    s.club = s.clubs[club];
+    s.meter.target = .92;
+  };
+
+  Object.assign(DEV, {
+    title: () => WP.ui.showTitle({ power: null, balanced: 3, accuracy: 4 }),
+    aim: () => DEV.reset(),
+    meter: () => { DEV.reset(); DEV.click(); },
+    loop: () => { DEV.reset(); DEV.auto = true; DEV.click(); },
+    flight: () => { DEV.reset(); s.meter.stage = 'done'; DEV.fly(); },
+    putting: () => { near('green', 66, -316, 10.6, 7); s.putting = true; s.puttRange = 15; s.pinRise = -.14; s.toPin = 10.6; s.landing = { x: 73.4, z: -323.6 }; s.heading = Math.atan2(7.7, 7.2); s.mentality = 30; DEV.idle(); s.meter.target = .72; },
+    tired: () => { near('rough', -26, -190, 167, 3); s.stamina = 7; s.mentality = 5; s.meter.cap = C.swing.lowStaminaCap; s.skill.ok = false; s.items[1].ok = false; s.items[1].count = 0; },
+    bunker: () => { near('bunker', -27, -222, 142, 4); s.stamina = 20; s.items[0].armed = true; s.items[0].count = 1; s.skill.armed = true; s.contact = { x: .5, y: -.6 }; s.wind = { speed: 6.8, rel: Math.PI }; },
+    // Freeze the meter for a still picture.
+    freeze: (stage, pos, power) => { DEV.frozen = true; s.phase = 'meter'; Object.assign(s.meter, { stage, pos, power: power || null }); },
+    thaw: () => { DEV.frozen = false; },
+    flash: k => WP.ui.flash({ perfect: 'Perfect!', nice: 'Nice!', ok: 'OK', bad: 'Slice', info: 'Out of bounds: one stroke penalty', snack: 'Bikkie power!' }[k], k),
+    overlap: () => { DEV.flash('perfect'); setTimeout(() => DEV.flash('snack'), 150); setTimeout(() => DEV.flash('info'), 300); setTimeout(() => DEV.flash('nice'), 450); },
+    result: (n, best) => { DEV.aim(); s.phase = 'holed'; WP.ui.showResult({ strokes: n || 3, par: 4, term: { 1: 'Hole in one', 2: 'Eagle', 3: 'Birdie', 4: 'Par', 5: 'Bogey', 6: 'Double bogey' }[n || 3], isBest: best !== false, stats: { longest: 238.4, perfects: 2, putts: 1 }, classId: s.classId }); },
+    tuning: () => WP.ui.toggleTuning()
+  });
+
+  const note = (name) => (a, b) => { DEV.log.push([name, a, b]); if (DEV.log.length > 200) DEV.log.shift(); };
+  WP.ui.init(document.getElementById('ui'), {
+    onStart: id => { note('start')(id); DEV.reset(id); },
+    onSwing: note('swing'), onAim: d => { note('aim')(d); s.heading += d * .01; },
+    onClub: d => {
+      note('club')(d);
+      if (s.putting) { const r = C.puttRanges; s.puttRange = r[Math.max(0, Math.min(r.length - 1, r.indexOf(s.puttRange) + d))]; }
+      else s.club = s.clubs[Math.max(0, Math.min(s.clubs.length - 1, s.clubs.indexOf(s.club) - d))];
+    },
+    onItem: id => { note('item')(id); const i = s.items.find(x => x.id === id); if (i.count || i.armed) { i.armed = !i.armed; i.count += i.armed ? -1 : 1; } },
+    onSkill: () => { note('skill')(); s.skill.armed = !s.skill.armed; },
+    onContact: (x, y) => { note('contact')(x, y); s.contact = { x, y }; },
+    onViewPin: note('viewPin'), onRehit: () => { note('rehit')(); DEV.reset(); }, onRestart: () => { note('restart')(); DEV.reset(); },
+    onChangeClass: () => { note('changeClass')(); DEV.title(); }, onTune: (k, v) => { note('tune')(k, v); C.tune[k] = v; if (s.phase === 'aim') DEV.idle(); }, onHover: note('hover')
+  });
+
+  window.addEventListener('pointerdown', () => { note('windowPointerdown')(); if (!document.querySelector('.hud').hidden) DEV.click(); });
+  window.addEventListener('keydown', e => {
+    note('key')(e.key);
+    if (e.code === 'Space' && !e.repeat && !document.querySelector('.hud').hidden) DEV.click();
+    if (e.code === 'KeyT') WP.ui.toggleTuning();
+  });
+
+  const box = document.querySelector('#dev div');
+  box.parentNode.addEventListener('pointerdown', e => e.stopPropagation());
+  const add = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = () => { DEV.frozen = false; fn(); b.blur(); }; box.appendChild(b); };
+  ['title', 'aim', 'meter', 'loop', 'flight', 'putting', 'tired', 'bunker', 'tuning', 'overlap'].forEach(n => add(n, DEV[n]));
+  ['perfect', 'nice', 'ok', 'bad', 'info', 'snack'].forEach(k => add('flash ' + k, () => DEV.flash(k)));
+  [1, 2, 3, 4, 6].forEach(n => add('result ' + n, () => DEV.result(n, n < 4)));
+
+  DEV.title();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

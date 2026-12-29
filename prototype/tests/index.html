@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bikkie Golf tests</title>
+<style>body{font:15px/1.5 system-ui;margin:24px;max-width:900px}.ok{color:#177a3c}.bad{color:#c0183a;font-weight:600}</style>
+</head>
+<body>
+<h1 id="sum">Running…</h1>
+<div id="out"></div>
+<script>
+  // test('name', () => { check(condition, 'detail') }). Results land in window.RESULTS.
+  window.RESULTS = [];
+  window.test = function (name, fn) {
+    const r = { name, ok: true, notes: [] };
+    window.check = (c, note) => { r.notes.push((c ? '' : 'FAIL ') + note); if (!c) r.ok = false; };
+    const t = performance.now();
+    try { fn(); } catch (e) { r.ok = false; r.notes.push('threw: ' + e.stack); }
+    r.ms = Math.round(performance.now() - t);
+    RESULTS.push(r);
+  };
+</script>
+<script src="../js/config.js"></script>
+<script src="../js/course.js"></script>
+<script src="../js/physics.js"></script>
+<script src="../js/swing.js"></script>
+<script src="course.test.js"></script>
+<script src="physics.test.js"></script>
+<script src="swing.test.js"></script>
+<script>
+  const bad = RESULTS.filter(r => !r.ok).length;
+  document.getElementById('sum').textContent = bad ? bad + ' of ' + RESULTS.length + ' failed' : 'All ' + RESULTS.length + ' passed';
+  for (const r of RESULTS) {
+    const p = document.createElement('p');
+    p.className = r.ok ? 'ok' : 'bad';
+    p.textContent = (r.ok ? 'PASS ' : 'FAIL ') + r.name + ' (' + r.ms + ' ms) ' + r.notes.join(' | ');
+    document.getElementById('out').append(p);
+  }
+</script>
+</body>
+</html>

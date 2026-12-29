@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audio bench</title>
+<style>
+  :root { --ink: #1d2b4f; --line: #cfe3ee; --sun: #ffd23f; --coral: #ff5d73; --sea: #1a7fa6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; font: 15px/1.45 "Segoe UI", system-ui, sans-serif; color: var(--ink); background: #eef9ff; }
+  main { max-width: 1180px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; font-size: 24px; }
+  h2 { margin: 28px 0 8px; font-size: 18px; }
+  p { margin: 0 0 12px; max-width: 70ch; }
+  .panel { background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
+  .controls label { display: flex; align-items: center; gap: 8px; }
+  output { min-width: 3em; font-variant-numeric: tabular-nums; }
+  .pads { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  button { font: inherit; font-weight: 600; color: var(--ink); background: var(--sun); border: 2px solid var(--ink); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button:hover { background: #ffe07a; }
+  button:active { transform: translateY(1px); }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--sea); outline-offset: 2px; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { padding: 5px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { font-size: 13px; }
+  th:first-child, td:first-child, th:nth-child(2), th:last-child, td:last-child { text-align: left; }
+  td:last-child { white-space: normal; }
+  canvas { display: block; width: 260px; height: 40px; }
+  .bad { color: #b3142c; font-weight: 700; }
+  .ok { color: #1c7a34; font-weight: 700; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Audio bench</h1>
+  <p>Press a sound to hear it. The table below is measured from offline renders, so it fills in without playing anything.</p>
+
+  <section class="panel">
+    <div class="controls">
+      <label>Power <input id="power" type="range" min="0" max="1" step="0.01" value="0.8"><output></output></label>
+      <label>Volume <input id="volume" type="range" min="0" max="1" step="0.01"><output></output></label>
+      <label>Wind <input id="wind" type="range" min="0" max="10" step="0.1" value="2"><output></output></label>
+      <label><input id="ambience" type="checkbox"> Ambience</label>
+    </div>
+    <div class="pads" id="pads"></div>
+  </section>
+
+  <h2>Measurements</h2>
+  <p id="summary">Measuring…</p>
+  <div class="scroll panel">
+    <table>
+      <thead><tr>
+        <th>Sound</th><th>Waveform (first 2.2 s)</th><th>Peak, min to max</th><th>Loudness dBA</th><th>Attack ms</th>
+        <th>Length s</th><th>Tail</th><th>Centroid Hz, start / middle / end</th><th>Hits</th><th>Check</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <button id="again">Measure again</button>
+</main>
+
+<script src="../js/config.js"></script>
+<script src="../js/audio.js"></script>
+<script>
+(function () {
+  'use strict';
+  const A = WP.audio, $ = (id) => document.getElementById(id);
+
+  // ---- controls
+  $('volume').value = WP.config.tune.volume;
+  for (const id of ['power', 'volume', 'wind']) {
+    const input = $(id), show = () => { input.nextElementSibling.textContent = (+input.value).toFixed(id === 'wind' ? 1 : 2); };
+    input.addEventListener('input', () => {
+      show();
+      if (id === 'volume') A.setVolume(+input.value);
+      if (id === 'wind') A.wind(+input.value);
+    });
+    show();
+  }
+  $('ambience').addEventListener('change', (e) => { A.init(); A.ambience(e.target.checked); });
+  for (const name of A._names) {
+    const b = document.createElement('button');
+    b.textContent = name;
+    b.addEventListener('click', () => { A.init(); A.play(name, { power: +$('power').value }); });
+    $('pads').appendChild(b);
+  }
+
+  // ---- measuring
+  const twiddles = {};
+  function twiddle(n) {
+    if (!twiddles[n]) {
+      twiddles[n] = { c: new Float64Array(n / 2), s: new Float64Array(n / 2) };
+      for (let k = 0; k < n / 2; k++) {
+        twiddles[n].c[k] = Math.cos(2 * Math.PI * k / n);
+        twiddles[n].s[k] = -Math.sin(2 * Math.PI * k / n);
+      }
+    }
+    return twiddles[n];
+  }
+
+  function fft(re, im) {
+    const n = re.length, tw = twiddle(n);
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+    }
+    for (let len = 2; len <= n; len <<= 1) {
+      const hop = n / len;
+      for (let i = 0; i < n; i += len) {
+        for (let k = 0; k < len / 2; k++) {
+          const c = tw.c[k * hop], s = tw.s[k * hop], a = i + k, b = a + len / 2;
+          const x = re[b] * c - im[b] * s, y = re[b] * s + im[b] * c;
+          re[b] = re[a] - x; im[b] = im[a] - y; re[a] += x; im[a] += y;
+        }
+      }
+    }
+  }
+
+  // Power-weighted average frequency of samples [from, to).
+  function centroid(d, from, to, rate) {
+    const N = 1024;
+    let top = 0, bottom = 0;
+    for (let s = from; s < to; s += N / 2) {
+      const re = new Float64Array(N), im = new Float64Array(N);
+      for (let i = 0; i < N; i++) re[i] = (d[s + i] || 0) * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
+      fft(re, im);
+      for (let k = 1; k < N / 2; k++) {
+        const p = re[k] * re[k] + im[k] * im[k];
+        top += p * k * rate / N;
+        bottom += p;
+      }
+    }
+    return bottom ? top / bottom : 0;
+  }
+
+  // Loudest 43 ms, A-weighted, so a deep thump and a bright tick compare the way ears would.
+  function loudness(d, end, rate) {
+    const N = 2048, weight = [];
+    for (let k = 0; k < N / 2; k++) {
+      const f2 = Math.pow(Math.max(k, 0.5) * rate / N, 2);
+      const a = 1.2589 * 148840000 * f2 * f2 / ((f2 + 424.36) * Math.sqrt((f2 + 11599.29) * (f2 + 544496.41)) * (f2 + 148840000));
+      weight.push(a * a);
+    }
+    let best = 0;
+    for (let s = 0; s < end && s + N <= d.length; s += N / 4) {
+      const re = new Float64Array(N), im = new Float64Array(N);
+      for (let i = 0; i < N; i++) re[i] = d[s + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
+      fft(re, im);
+      let sum = 0;
+      for (let k = 1; k < N / 2; k++) sum += (re[k] * re[k] + im[k] * im[k]) * weight[k];
+      best = Math.max(best, sum);
+    }
+    return 10 * Math.log10(best * 2 / (N * N * 0.375) + 1e-12);
+  }
+
+  // Peaks of the 4 ms envelope that stand at least 5 dB clear of the dip before them.
+  function transients(d, rate) {
+    const w = Math.round(rate * 0.004), env = [];
+    for (let i = 0; i < d.length; i += w) {
+      let sum = 0;
+      for (let j = i; j < i + w && j < d.length; j++) sum += d[j] * d[j];
+      env.push(Math.sqrt(sum / w));
+    }
+    const out = [], loudest = Math.max(...env);
+    let dip = 0;
+    for (let i = 0; i < env.length; i++) {
+      const top = env[i] >= (env[i - 1] || 0) && env[i] > (env[i + 1] || 0);
+      if (top && env[i] > loudest * 0.12 && env[i] > dip * 1.78) { out.push(+(i * 0.004).toFixed(3)); dip = env[i]; }
+      dip = Math.min(dip, env[i]);
+    }
+    return out;
+  }
+
+  function analyse(buf) {
+    const rate = buf.sampleRate, L = buf.getChannelData(0), R = buf.getChannelData(1), n = L.length;
+    const mono = new Float32Array(n);
+    let peak = 0, bad = 0;
+    for (let i = 0; i < n; i++) {
+      if (!Number.isFinite(L[i]) || !Number.isFinite(R[i])) bad++;
+      mono[i] = (L[i] + R[i]) / 2;
+      peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i]));
+    }
+    // Audible = within 46 dB of the peak.
+    let first = 0, last = n - 1, strong = 0;
+    while (first < n && Math.abs(mono[first]) < peak * 0.005) first++;
+    while (last > first && Math.abs(mono[last]) < peak * 0.005) last--;
+    while (strong < n && Math.max(Math.abs(L[strong]), Math.abs(R[strong])) < peak * 0.7) strong++;
+    let tail = 0;
+    for (let i = n - Math.floor(rate * 0.2); i < n; i++) tail = Math.max(tail, Math.abs(L[i]), Math.abs(R[i]));
+    const third = Math.max(1, Math.floor((last - first) / 3));
+    return {
+      bad, peak, tail,
+      loud: loudness(mono, last, rate),
+      attack: strong / rate * 1000,          // from play() to 70% of the peak
+      length: (last - first) / rate,
+      centroids: [0, 1, 2].map((i) => Math.round(centroid(mono, first + i * third, first + (i + 1) * third, rate))),
+      centroid: Math.round(centroid(mono, first, last, rate)),
+      hits: transients(mono, rate)
+    };
+  }
+
+  const measure = (name, opts) => A._render(name, opts).then(analyse);
+
+  function draw(canvas, buf) {
+    const dpr = window.devicePixelRatio || 1, w = canvas.width = 260 * dpr, h = canvas.height = 40 * dpr;
+    const g = canvas.getContext('2d'), d = buf.getChannelData(0), step = buf.sampleRate * 2.2 / w;
+    g.fillStyle = '#1a7fa6';
+    for (let x = 0; x < w; x++) {
+      let lo = 0, hi = 0;
+      for (let i = Math.floor(x * step); i < (x + 1) * step; i++) { lo = Math.min(lo, d[i]); hi = Math.max(hi, d[i]); }
+      g.fillRect(x, h / 2 - hi * h / 2, 1, Math.max(1, (hi - lo) * h / 2));
+    }
+  }
+
+  // ---- what each sound should look like
+  const impact = ['hit', 'perfect', 'putt', 'powerSet'];
+  const expect = {
+    whoosh: (m) => m.centroids[1] > m.centroids[0] && m.centroids[1] > m.centroids[2] || 'pitch should rise then fall',
+    perfect: (m, all) => m.loud > all.hit.loud && m.length > all.hit.length || 'should beat hit',
+    crunch: (m) => m.hits.length >= 5 || 'too few cracks',
+    bounce: (m) => m.centroid < 700 || 'should be low',
+    lip: (m) => m.centroid > 2500 || 'should be high',
+    cup: (m) => m.centroids[2] > m.centroids[0] * 1.5 || 'sparkle should be higher than the rattle',
+    aww: (m) => m.centroids[2] < m.centroids[0] || 'should sink',
+    cheer: (m) => m.length > 1.4 && m.length < 2.8 || 'should last about 2 s'
+  };
+
+  function problems(name, runs, all) {
+    const list = [];
+    for (const m of runs) {
+      if (m.bad) list.push('NaN');
+      if (m.peak < 0.1) list.push('quiet');
+      if (m.peak > 0.98) list.push('too hot');
+      if (m.tail > 0.0005) list.push('does not end in silence');
+      if (m.length < 0.02 || m.length > 3) list.push('odd length');
+      if (impact.includes(name) && m.attack > 10) list.push('slow attack');
+      const extra = expect[name] ? expect[name](m, all) : true;
+      if (extra !== true) list.push(extra);
+    }
+    return [...new Set(list)];
+  }
+
+  async function measureAll(runs) {
+    const power = 0.8, results = {}, first = {}, bufs = {};
+    $('summary').textContent = 'Measuring…';
+    for (const name of A._names) {
+      results[name] = [];
+      for (let i = 0; i < (runs || 4); i++) {
+        const buf = await A._render(name, { power });
+        if (!i) bufs[name] = buf;
+        results[name].push(analyse(buf));
+      }
+      first[name] = results[name][0];
+    }
+    $('rows').textContent = '';
+    let failed = 0;
+    for (const name of A._names) {
+      const r = results[name], m = first[name], issues = problems(name, r, first), peaks = r.map((x) => x.peak);
+      if (issues.length) failed++;
+      const tr = $('rows').insertRow();
+      tr.insertCell().textContent = name;
+      const canvas = document.createElement('canvas');
+      tr.insertCell().appendChild(canvas);
+      draw(canvas, bufs[name]);
+      for (const text of [
+        Math.min(...peaks).toFixed(2) + ' to ' + Math.max(...peaks).toFixed(2), m.loud.toFixed(1), m.attack.toFixed(1),
+        m.length.toFixed(2), m.tail.toFixed(5), m.centroids.join(' / '), m.hits.length
+      ]) tr.insertCell().textContent = text;
+      const check = tr.insertCell();
+      check.textContent = issues.join(', ') || 'OK';
+      check.className = issues.length ? 'bad' : 'ok';
+    }
+    $('summary').textContent = (failed ? failed + ' sound(s) need a look.' : 'All ' + A._names.length + ' sounds pass.') +
+      ' Rendered ' + (runs || 4) + ' times each at power ' + power + ' and full volume. Attack is the time from play() to 70% of the peak.';
+    DEV.results = results;
+    return results;
+  }
+
+  window.DEV = { measure, measureAll, analyse, centroid, transients, render: A._render, results: null, ready: null };
+  $('again').addEventListener('click', () => measureAll());
+  DEV.ready = measureAll();
+})();
+</script>
+</body>
+</html>
