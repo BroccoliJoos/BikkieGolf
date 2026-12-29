@@ -731,11 +731,11 @@ WP.world = (function () {
     const inCell = (i, f) => both((g, ink) => { g.save(); g.beginPath(); g.rect((i % 2) * H + 3, (i >> 1) * H + 3, H - 6, H - 6); g.clip(); g.translate((i % 2) * H + H / 2, (i >> 1) * H + H / 2); f(g, ink); g.restore(); });
     const hsl = (h, s, l) => `hsl(${h},${s}%,${l}%)`;
     const twigs = (cell, n, reach, color) => { for (let i = 0; i < n; i++) { const a = i / n * TAU + rnd(), r = reach * (0.7 + rnd() * 0.3), b = (rnd() - 0.5) * 60; inCell(cell, (g, ink) => { g.strokeStyle = ink(color); g.lineWidth = 4; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(Math.cos(a) * r * 0.5 + b, Math.sin(a) * r * 0.5 - b, Math.cos(a) * r, Math.sin(a) * r); g.stroke(); }); } };
-    const leaves = (cell, n, hue, big) => {
+    const leaves = (cell, n, hue, big, dull) => {
       twigs(cell, 7, 190, '#4a3a28');
       for (let i = 0; i < n; i++) {
         const u = 1 - i / n * 0.92, a = i * 2.39996 + rnd() * 0.6, r = Math.pow(u, 0.62) * 222, len = big * (0.7 + rnd() * 0.55), w = len * (0.24 + rnd() * 0.08), turn = a + (rnd() - 0.5) * 1.7;
-        const h = hue + (rnd() - 0.5) * 22, l = 17 + (1 - u) * 9 + rnd() * 15, s = 34 + rnd() * 16;
+        const h = hue + (rnd() - 0.5) * 22, l = 17 + (1 - u) * 9 + rnd() * 15, s = 34 + rnd() * 16 + (dull || 0);
         inCell(cell, (g, ink) => {
           g.translate(Math.cos(a) * r, Math.sin(a) * r); g.rotate(turn);
           g.fillStyle = ink(hsl(h, s, l)); g.beginPath(); g.moveTo(-len / 2, 0); g.quadraticCurveTo(-len * 0.1, -w * 1.5, len / 2, 0); g.quadraticCurveTo(-len * 0.1, w * 1.5, -len / 2, 0); g.fill();
@@ -743,7 +743,7 @@ WP.world = (function () {
         });
       }
     };
-    leaves(0, 118, 88, 66); leaves(3, 150, 84, 46);
+    leaves(0, 175, 74, 40, -9); leaves(3, 150, 84, 46);
     twigs(1, 9, 215, '#4b3432');
     for (let i = 0; i < 150; i++) {            // blossom
       const u = 1 - i / 150 * 0.95, a = i * 2.39996 + rnd(), r = Math.pow(u, 0.66) * 226 * (0.72 + 0.28 * rnd()), q = 14 + rnd() * 9, l = 80 + rnd() * 13 - u * 7, turn = rnd() * 6, squash = 0.65 + rnd() * 0.35;
@@ -802,29 +802,61 @@ WP.world = (function () {
     const curve = (a, b, bend, n) => Array.from({ length: n + 1 }, (_, i) => { const u = i / n, m = Math.sin(u * Math.PI); return [lerp(a[0], b[0], u) + bend[0] * m, lerp(a[1], b[1], u) + bend[1] * m, lerp(a[2], b[2], u) + bend[2] * m]; });
 
     if (pine) {
-      const wx = (rnd() - 0.5) * 0.9, wz = (rnd() - 0.5) * 0.9, top = Y + Ry * 0.93;
+      const wx = (rnd() - 0.5) * 1.4, wz = (rnd() - 0.5) * 1.4, top = Y + Ry * 0.93;
       const spine = y => [wx * Math.sin(y * 0.42) * y / top * 0.8, y, wz * Math.sin(y * 0.36 + 1) * y / top * 0.8];
-      tube(Array.from({ length: 11 }, (_, i) => { const p = spine(i ? lerp(0.35, top, (i - 1) / 9) : -0.25); return [...p, i === 0 ? 1.45 : 1]; }), tr * 0.95, tr * 0.16, 9);
+      tube(Array.from({ length: 11 }, (_, i) => { const p = spine(i ? lerp(0.35, top, (i - 1) / 9) : -0.25); return [...p, i === 0 ? 1.45 : 1]; }), tr * 0.92, tr * 0.18, 9);
       let a = rnd() * 6;
-      for (let y = 3.0 + rnd() * 0.5; y < top - 0.25; y += 0.38 + rnd() * 0.55) {
-        const env = R * Math.sqrt(Math.max(0.03, 1 - Math.pow((y - Y) / Ry, 2))), low = y < 4.6, n = low ? (rnd() < 0.55 ? 1 : 0) : 2 + (rnd() < 0.45 ? 1 : 0);
+      for (let i = 0; i < 4; i++) { const y = 2.4 + rnd() * 2.2, s = spine(y), q = rnd() * TAU, l = 0.3 + rnd() * 0.5; tube(curve(s, [s[0] + Math.cos(q) * l, y + 0.08, s[2] + Math.sin(q) * l], [0, 0, 0], 2), tr * 0.12, 0.012, 4); } // dead stubs
+      for (let y = 4.3 + rnd() * 0.7; y < top - 0.35; y += 0.55 + rnd() * 0.62) {
+        const env = R * Math.sqrt(Math.max(0.03, 1 - Math.pow((y - Y) / Ry, 2))), low = y < 5.2, n = low ? 1 : 1 + Math.floor(rnd() * 2.4);
         for (let b = 0; b < n; b++) {
           a += 2.05 + rnd() * 0.8;
-          const len = env * (0.50 + rnd() * 0.56), up = low ? -0.1 : 0.34 - (top - y) * 0.06 + (rnd() - 0.5) * 0.25, s = spine(y), e = [s[0] + Math.cos(a) * len, y + up * len + 0.1, s[2] + Math.sin(a) * len];
+          const len = env * (0.42 + rnd() * 0.46), up = low ? -0.1 : 0.34 - (top - y) * 0.06 + (rnd() - 0.5) * 0.25, s = spine(y), e = [s[0] + Math.cos(a) * len, y + up * len + 0.1, s[2] + Math.sin(a) * len];
           const pts = curve(s, e, [0, 0.12 * len, 0], 4); tube(pts, tr * lerp(0.24, 0.13, y / top), 0.02, 5);
-          for (const [u, m] of [[0.42, 2], [0.68, 4], [0.98, 5]]) {
-            if (len < 0.8 && u < 0.5) continue;
+          for (const [u, m] of [[0.62, 5], [0.98, 7]]) {
+            if (len < 0.9 && u < 0.7) continue;
             const i = Math.min(3, Math.floor(u * 4)), f = u * 4 - i, q = pts[i], w = pts[i + 1], c = [0, 1, 2].map(j => lerp(q[j], w[j], f));
             for (let j = 0; j < m; j++) {
-              const ox = (rnd() - 0.5) * 0.85, oz = (rnd() - 0.5) * 0.85, oy = 0.10 + (rnd() - 0.42) * 0.52, wide = (0.46 + rnd() * 0.32) * (0.8 + 0.25 * env / R);
-              card(c[0] + ox, c[1] + oy, c[2] + oz, Math.cos(a) * u * 0.7 + ox, 1.0, Math.sin(a) * u * 0.7 + oz, wide, wide * (0.55 + rnd() * 0.25), (rnd() - 0.5) * 0.9, lerp(0.42, 1, u) * (0.7 + 0.3 * smooth(-0.15, 0.3, oy)));
+              const ox = (rnd() - 0.5) * 1.15, oz = (rnd() - 0.5) * 1.15, oy = 0.12 + (rnd() - 0.45) * 0.20, wide = (0.40 + rnd() * 0.30) * (0.8 + 0.25 * env / R);
+              card(c[0] + ox, c[1] + oy, c[2] + oz, Math.cos(a) * u * 0.7 + ox, 1.0, Math.sin(a) * u * 0.7 + oz, wide, wide * (0.40 + rnd() * 0.18), (rnd() - 0.5) * 0.5, lerp(0.5, 1, u) * (0.6 + 0.4 * smooth(0.02, 0.22, oy)));
             }
           }
         }
       }
       for (let i = 0; i < 9; i++) { const s = spine(top - rnd() * 0.7), q = rnd() * TAU; card(s[0] + Math.cos(q) * 0.3, s[1] + 0.1, s[2] + Math.sin(q) * 0.3, Math.cos(q) * 0.5, 1, Math.sin(q) * 0.5, 0.55, 0.30, (rnd() - 0.5) * 0.5, 1); }
+    } else if (kind === 'round') {
+      // The crown is carved out of 3D noise: lobed outline, hollows where sky shows, leaves thickest near the outside.
+      const off = rnd() * 90, lop = rnd() * TAU, stretch = 0.86 + rnd() * 0.22, wx = (rnd() - 0.5) * 1.0, wz = (rnd() - 0.5) * 1.0, tip = Y + Ry * 0.45;
+      const hash = (i, j, k) => { const s = Math.sin(i * 127.1 + j * 311.7 + k * 74.7 + off) * 43758.5453; return s - Math.floor(s); };
+      const noise = (x, y, z) => {
+        const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), e = v => v * v * (3 - 2 * v), u = e(x - i), v = e(y - j), w = e(z - k), row = (b, c) => lerp(hash(i, b, c), hash(i + 1, b, c), u);
+        return lerp(lerp(row(j, k), row(j + 1, k), v), lerp(row(j, k + 1), row(j + 1, k + 1), v), w);
+      };
+      // How leafy a spot is: above 0 there are leaves. y is measured from the middle of the crown.
+      const leafy = (x, y, z) => {
+        const nx = x / R, ny = y / Ry, nz = z / R, d = Math.hypot(nx, ny, nz) + 1e-3, edge = (0.50 + 0.62 * noise(nx / d * 1.9 + 7, ny / d * 1.9 + 3, nz / d * 1.9) + 0.10 * noise(nx / d * 5 + 2, ny / d * 5, nz / d * 5)) * stretch * (1 + 0.14 * Math.cos(Math.atan2(nz, nx) - lop));
+        return Math.min((edge - d) * 2.4, (noise(x * 0.82, y * 1.15 + 20, z * 0.82) - 0.455) * 2.6, ny + 0.62 + 0.3 * noise(nx * 2, 5, nz * 2));
+      };
+      const spine = y => [wx * Math.sin(Math.max(0, y) * 0.55) * y / tip * 0.7, y, wz * Math.sin(Math.max(0, y) * 0.47 + 0.6) * y / tip * 0.7];
+      tube(Array.from({ length: 9 }, (_, i) => [...spine(i ? lerp(0.35, tip, (i - 1) / 7) : -0.25), i === 0 ? 1.55 : i === 1 ? 1.12 : 1]), tr * 0.95, tr * 0.16, 10);
+      const limbs = []; let made = 0;
+      for (let tries = 0; tries < 9000 && made < 440; tries++) {
+        const v = rnd() * 2 - 1, a = rnd() * TAU, s = Math.sqrt(1 - v * v), t = 0.34 + 0.70 * Math.sqrt(rnd()), x = Math.cos(a) * s * R * t, y = v * Ry * t, z = Math.sin(a) * s * R * t, f = leafy(x, y, z);
+        if (f < 0) continue;
+        const g = 0.35, n = [leafy(x - g, y, z) - leafy(x + g, y, z), leafy(x, y - g, z) - leafy(x, y + g, z), leafy(x, y, z - g) - leafy(x, y, z + g)], over = Math.max(0, leafy(x, y + 0.55, z)) + 0.7 * Math.max(0, leafy(x, y + 1.15, z)), l = Math.hypot(...n) || 1;
+        const rim = smooth(0.25, 0, f), size = lerp(0.42, 0.25, rim) * (0.75 + rnd() * 0.6);
+        card(x, Y + y, z, n[0] / l + x / R * 0.6, n[1] / l + 0.45 + v * 0.4, n[2] / l + z / R * 0.6, size, size, rnd() * TAU, clamp(1.05 - over * 0.85, 0.22, 1) * lerp(0.6, 1, smooth(0.2, 0.75, t)) * (0.85 + 0.15 * rnd()));
+        // Every so often a branch grows out to the new leaves: from the trunk at first, later from the nearest limb.
+        if (made++ % 13 === 0) {
+          const c = [x, Y + y, z]; let from = spine(clamp(c[1] - 0.8 - rnd() * 1.2, Y * 0.36, tip - 0.3)), thick = 0.36;
+          if (limbs.length >= 14) { let bd = 1e9; for (const q of limbs) { const d = Math.hypot(q[0] - c[0], (q[1] + 0.4 - c[1]) * 1.3, q[2] - c[2]); if (d < bd) { bd = d; from = q; } } thick = 0.20; }
+          const pts = curve(from, c, [(rnd() - 0.5) * 0.5, -0.05 - rnd() * 0.3, (rnd() - 0.5) * 0.5], 4); tube(pts, tr * thick, tr * 0.06, 5); limbs.push(pts[2], pts[3]);
+        }
+      }
+
     } else {
-      const bloom = kind === 'sakura', clumps = shrub ? 9 : bloom ? 34 : 40, ends = [];
+      const bloom = kind === 'sakura', clumps = shrub ? 9 : 34, ends = [];
+
       if (!shrub) {
         const fork = [(rnd() - 0.5) * 0.5, Y * (bloom ? 0.36 : 0.44), (rnd() - 0.5) * 0.5];
         const trunk = curve([0, -0.25, 0], fork, [(rnd() - 0.5) * 0.35, 0, (rnd() - 0.5) * 0.35], 6); trunk[0][3] = 1.55; trunk[1][3] = 1.12;
@@ -851,7 +883,6 @@ WP.world = (function () {
           card(px, Math.max(py, shrub ? 0.12 : 0), pz, px / R * 0.6 + ox / r * 1.0, (py - Y) / Ry * 0.6 + oy / r * 1.3 + 0.25, pz / R * 0.6 + oz / r * 1.0, size, size, rnd() * TAU, lerp(0.30, 1, smooth(0.35, 0.98, rel)) * lerp(0.62, 1, smooth(-1, 0.4, (py - Y) / Ry + q * 0.3)));
         }
       }
-      if (!shrub && !bloom) for (let i = 0; i < 26; i++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * 0.5; card(Math.cos(a) * R * r, Y + (rnd() - 0.45) * Ry * 0.9, Math.sin(a) * R * r, Math.cos(a), 0.4, Math.sin(a), 0.8, 0.8, rnd() * TAU, 0.26); }
     }
     return { R, Ry, Y, pos: new Float32Array(pos), nor: new Float32Array(nor), uv: new Float32Array(uv), cor: new Float32Array(cor), inf: new Float32Array(inf), idx: new Uint32Array(idx) };
   }
@@ -863,11 +894,13 @@ WP.world = (function () {
     vec3 spun(vec3 v) { float c = cos(aRnd.x), s = sin(aRnd.x); return vec3(c * v.x + s * v.z, v.y, c * v.z - s * v.x); }
     vec3 treePoint(vec3 right, vec3 up) {
       float k = aPos.w, ph = dot(aPos.xz, vec2(.13, .17)), gust = sin(uTime * 1.1 + ph) * .55 + sin(uTime * 2.3 + ph * 1.9 + position.y * .5) * .3;
-      vec3 w = aPos.xyz + spun(position) * k;
+      float own = fract(aRnd.x * 1.9), way = aRnd.x * 5.3;                      // every tree has its own height, spread and lean
+      vec3 q = position * vec3(mix(1.07, .94, own), .90 + .22 * own, mix(1.07, .94, own)), w = aPos.xyz + (spun(q) + vec3(cos(way), 0., sin(way)) * q.y * .055 * fract(aRnd.x * 7.7)) * k;
       w.xz += (uWind * (.010 + .012 * gust) + vec2(gust, -gust) * .012) * aInfo.x;
       if (aInfo.z > .5) {
         float a = aCorner.z + sin(uTime * (1.6 + fract(aInfo.w * 7.)) + aInfo.w * 40.) * (.025 + .014 * length(uWind));
-        vec2 c = mat2(cos(a), sin(a), -sin(a), cos(a)) * aCorner.xy * k; w += right * c.x + up * c.y;
+        vec2 c = mat2(cos(a), sin(a), -sin(a), cos(a)) * vec2(aCorner.x, mix(aCorner.y, sign(aCorner.y) * abs(aCorner.x), smoothstep(.1, .8, abs(cross(right, up).y)))) * k;   // flat sprays look round from above
+        w += right * c.x + up * c.y;
       }
       return w;
     }`;
@@ -884,9 +917,13 @@ WP.world = (function () {
 
   const DITHER = 'float dither = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))));';
   // Leaves thin out in smaller mip levels; this keeps distant crowns as full as near ones.
-  const LEAF_ALPHA = `float leafAlpha(sampler2D t, vec2 uv, float a, float size) {
+  const LEAF_ALPHA = `float leafAlpha(sampler2D t, vec2 uv, float a, float size, float fill) {
       vec2 dx = dFdx(uv * size), dy = dFdy(uv * size); float lod = max(0., .5 * log2(max(dot(dx, dx), dot(dy, dy))));
-      a *= 1. + lod * .28; return clamp((a - .5) / max(fwidth(a), .0001) + .5, 0., 1.);
+      a *= 1. + lod * fill; return clamp((a - .5) / max(fwidth(a), .0001) + .5, 0., 1.);
+    }`;
+  const LEAF_TINT = `vec3 leafTint(float t, float light, float vary) {
+      vec3 c = mix(vec3(.80, .96, .90), vec3(1.22, 1.04, .72), fract(t * 7.3)) * (.80 + .36 * t) * mix(vec3(.58, .68, .72), vec3(1.38, 1.30, 1.02), light);
+      return mix(vec3(.88 + .2 * t), c, vary);
     }`;
   const LEAF_LIGHT = `
         vec3 Nw = normalize(vTN), Vw = normalize(cameraPosition - vTW); float ndl = dot(Nw, uSun);
@@ -896,7 +933,7 @@ WP.world = (function () {
 
   function treeMaterial(shape, kind) {
     const m = standard('tree', { roughness: 0.85 }, {
-      uniforms: { uCanopy: val(new THREE.Vector3(shape.R, shape.Ry, shape.Y)), uThick: val({ pine: 0.24, sakura: 0.30, round: 0.42, shrub: 0.9 }[kind]), uFar: val(kind === 'shrub' ? 0.8 : 1), uGlow: val(new THREE.Vector3(...(kind === 'sakura' ? [1.0, 0.86, 0.9] : [1.25, 1.35, 0.45]))), uBark: val(new THREE.Vector3(...({ pine: [0.19, 0.115, 0.075], sakura: [0.085, 0.062, 0.055] }[kind] || [0.135, 0.105, 0.078]))) },
+      uniforms: { uCanopy: val(new THREE.Vector3(shape.R, shape.Ry, shape.Y)), uThick: val({ pine: 0.20, sakura: 0.30, round: 0.24, shrub: 0.9 }[kind]), uFar: val(kind === 'shrub' ? 0.8 : 1), uVary: val(kind === 'sakura' ? 0.25 : 1), uFill: val(kind === 'round' ? 0.13 : 0.28), uGlow: val(new THREE.Vector3(...(kind === 'sakura' ? [1.0, 0.86, 0.9] : [1.25, 1.35, 0.45]))), uBark: val(new THREE.Vector3(...({ pine: [0.19, 0.115, 0.075], sakura: [0.085, 0.062, 0.055] }[kind] || [0.135, 0.105, 0.078]))) },
       vHead: `${TREE} uniform vec3 uCanopy, uSun, uBall; uniform float uThick, uFar, uBallOn;
         varying vec2 vTuv; varying vec3 vTN, vTW; varying vec4 vMisc; varying vec2 vLight;`,
       vertex: [
@@ -918,13 +955,13 @@ WP.world = (function () {
         vMisc = vec4(fade * .93, gone, aInfo.z, aRnd.y);
         if (gone >= 1.) treeP = root;`],
         ['#include <begin_vertex>', 'vec3 transformed = treeP;']],
-      fHead: `uniform sampler2D uLeaf; uniform vec3 uGlow, uBark; varying vec2 vTuv; varying vec3 vTN, vTW; varying vec4 vMisc; varying vec2 vLight; ${NOISE} ${LIGHT} ${LEAF_ALPHA}`,
+      fHead: `uniform sampler2D uLeaf; uniform vec3 uGlow, uBark; uniform float uVary, uFill; ${LEAF_TINT} varying vec2 vTuv; varying vec3 vTN, vTW; varying vec4 vMisc; varying vec2 vLight; ${NOISE} ${LIGHT} ${LEAF_ALPHA}`,
       fragment: [
         ['#include <color_fragment>', `
         ${DITHER} if (dither < vMisc.x || dither < vMisc.y) discard;
-        vec4 t = texture2D(uLeaf, vTuv); float isLeaf = step(.5, vMisc.z), al = leafAlpha(uLeaf, vTuv, t.a, 1024.);
+        vec4 t = texture2D(uLeaf, vTuv); float isLeaf = step(.5, vMisc.z), al = leafAlpha(uLeaf, vTuv, t.a, 1024., uFill);
         vec3 glowTint = uGlow, barkTilt = vec3(0.);
-        if (isLeaf > .5) { if (al < .05) discard; diffuseColor = vec4(t.rgb * (.82 + .36 * vMisc.w) * mix(vec3(1.), vec3(1.16, 1.03, .78), vMisc.w - .4), al); }
+        if (isLeaf > .5) { if (al < .05) discard; diffuseColor = vec4(t.rgb * leafTint(vMisc.w, vLight.y, uVary), al); }
         else {
           vec4 b = texture2D(uNoise, vec2(vTuv.x * .5, vTuv.y * .11)); float crack = texture2D(uNoise, vec2(vTuv.x, vTuv.y * .16)).b;
           diffuseColor = vec4(uBark * (.45 + 1.1 * crack) * (.7 + .6 * b.a), 1.); barkTilt = vec3(b.r - .5, 0., b.g - .5) * 1.4;
@@ -938,7 +975,7 @@ WP.world = (function () {
   }
 
   // Flat pictures of each tree for the distance: colour and coverage in one sheet, facing and light in another.
-  const TILE = { w: 8.6, h: 11.6, base: 0.5, cols: 5 };
+  const TILE = { w: 8.6, h: 11.6, base: 0.5, cols: 6 };
   function bakeImpostors(shapes) {
     const sheets = [0, 1].map(() => new THREE.WebGLRenderTarget(512 * TILE.cols, 512, { samples: 4, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 4 }));
     const s = new THREE.Scene(), was = renderer.autoClear, color = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
@@ -977,17 +1014,17 @@ WP.world = (function () {
       vHead: `attribute vec4 aPos, aRnd; uniform vec3 uSun; varying vec2 vTuv; varying vec3 vTN, vTW, vSide, vOut; varying vec2 vLight; varying vec3 vMisc;`,
       vertex: [['#include <beginnormal_vertex>', `
         vec2 to = cameraPosition.xz - aPos.xz; float far = length(to); vOut = vec3(to.x, 0., to.y) / max(far, .01); vSide = vec3(vOut.z, 0., -vOut.x);
-        vec3 objectNormal = vOut; float flip = fract(aRnd.w * 3.7) < .5 ? -1. : 1., tall = .92 + .22 * fract(aRnd.w * 1.9);
-        vec3 treeP = aPos.xyz + (vSide * position.x * ${TILE.w.toFixed(2)} + vec3(0., ((position.y + .5) * ${TILE.h.toFixed(2)} - ${TILE.base.toFixed(2)}) * tall, 0.)) * aPos.w;
+        vec3 objectNormal = vOut; float flip = fract(aRnd.w * 3.7) < .5 ? -1. : 1., own = fract(aRnd.w * 1.9), tall = .90 + .22 * own;
+        vec3 treeP = aPos.xyz + (vSide * position.x * mix(1.07, .94, own) * ${TILE.w.toFixed(2)} + vec3(0., ((position.y + .5) * ${TILE.h.toFixed(2)} - ${TILE.base.toFixed(2)}) * tall, 0.)) * aPos.w;
         vTuv = vec2((aRnd.z + .5 + position.x * flip * .985) / ${TILE.cols.toFixed(1)}, position.y + .5); vSide *= flip; vTN = vOut; vTW = treeP; vLight = vec2(1.);
         float swap = mix(${LOD[0].toFixed(1)}, ${LOD[1].toFixed(1)}, fract(aPos.x * 1.37 + aPos.z * 2.11)), here = max(aRnd.x, smoothstep(swap, swap + 3., far)); vMisc = vec3(here, aRnd.yz); if (here <= 0.) treeP = aPos.xyz;`],
         ['#include <begin_vertex>', 'vec3 transformed = treeP;']],
-      fHead: `uniform sampler2D uFar1, uFar2; varying vec2 vTuv; varying vec3 vTN, vTW, vSide, vOut; varying vec2 vLight; varying vec3 vMisc; ${LIGHT} ${LEAF_ALPHA}`,
+      fHead: `uniform sampler2D uFar1, uFar2; varying vec2 vTuv; varying vec3 vTN, vTW, vSide, vOut; varying vec2 vLight; varying vec3 vMisc; ${LIGHT} ${LEAF_ALPHA} ${LEAF_TINT}`,
       fragment: [['#include <color_fragment>', `
         ${DITHER} if (dither >= vMisc.x) discard;
-        vec4 t = texture2D(uFar1, vTuv), u = texture2D(uFar2, vTuv); float isLeaf = 1., al = leafAlpha(uFar1, vTuv, t.a, 512.); if (al < .05) discard;
+        vec4 t = texture2D(uFar1, vTuv), u = texture2D(uFar2, vTuv); float isLeaf = 1., al = leafAlpha(uFar1, vTuv, t.a, 512., .24); if (al < .05) discard;
         vec3 glowTint = vMisc.z > .5 && vMisc.z < 1.5 ? vec3(1., .86, .9) : vec3(1.25, 1.35, .45), nm = u.xyz * 2. - 1.;
-        diffuseColor = vec4(t.rgb * t.rgb * (.82 + .36 * vMisc.y), al);
+        diffuseColor = vec4(t.rgb * t.rgb * leafTint(vMisc.y, u.a, vMisc.z > .5 && vMisc.z < 1.5 ? .25 : 1.), al);
         vec3 worldN = normalize(vSide * nm.x + vec3(0., nm.y, 0.) + vOut * nm.z);`],
         ['#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(worldN, 0.)).xyz);'],
         ['#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + LEAF_LIGHT.replace('normalize(vTN)', 'worldN').replace(/vLight\.x/g, '(u.a * u.a * .8 + .1)').replace(/vLight\.y/g, 'u.a')],
@@ -1053,7 +1090,7 @@ WP.world = (function () {
 
   function buildTrees(all, shrubs) {
     U.uLeaf = val(leafSheet()); U.uLeaf.value.needsUpdate = true;
-    const plan = [['round', 11, [0.42, 0.56, 0.30]], ['sakura', 23, [0.93, 0.80, 0.84]], ['pine', 35, [0.33, 0.45, 0.30]], ['round', 47, [0.42, 0.56, 0.30]], ['pine', 59, [0.33, 0.45, 0.30]]];
+    const plan = [['round', 11, [0.42, 0.56, 0.30]], ['sakura', 23, [0.93, 0.80, 0.84]], ['pine', 35, [0.33, 0.45, 0.30]], ['round', 47, [0.42, 0.56, 0.30]], ['pine', 59, [0.33, 0.45, 0.30]], ['round', 83, [0.42, 0.56, 0.30]]];
     const rnd = seeded(12), shapes = plan.map(([kind, seed, edge]) => Object.assign(growTree(kind, seed), { kind, edge }));
     for (const t of all) { const opts = plan.map((p, i) => i).filter(i => plan[i][0] === t.kind); t.look = opts[Math.floor(rnd() * opts.length)]; t.turn = rnd() * TAU; t.tint = rnd(); }
     bakeImpostors(shapes);
