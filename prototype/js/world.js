@@ -5,9 +5,9 @@ WP.world = (function () {
   const C = WP.course, COL = WP.config.colors;
 
   const SUN = { x: -0.63, y: 0.60, z: 0.49 };   // towards the sun: late morning, over the left shoulder on the tee
-  const SUN_COLOR = '#fff1dc', SUN_POWER = 3.0, FILL_POWER = 0.6;
+  const SUN_COLOR = '#fff1dc', SUN_POWER = 3.1, FILL_POWER = 0.8;
   const SEA = -3.2;                             // sea level. The lake sits a little higher
-  const HAZE = '#a7bccb', HAZE_RANGE = 1500;    // metres for the haze to hide about two thirds of something
+  const HAZE = '#afcbe2', HAZE_RANGE = 2700;    // metres for the haze to hide about two thirds of something
   const MARGIN = 40;                            // metres of ground baked beyond the bounds
   const MAP = {                                 // area covered by the baked ground distances
     x: C.bounds.minX - MARGIN, z: C.bounds.minZ - MARGIN,
@@ -76,7 +76,7 @@ WP.world = (function () {
       c = mix(c, uFringe * mown, step(f.g, 1.22));
       vec2 r = mat2(.82, -.57, .57, .82) * p;
       c = mix(c, uGreen * (1. + hue * .1 + tone * .12) * (1. + .035 * bands(r.x, 1.6, .3 + aa) + .025 * bands(r.y, 1.6, .3 + aa)), step(f.g, 1.));
-      return c * vec3(.74, .69, .70);                                                                  // brings sunlit turf back to the palette's own green
+      return c * vec3(.80, .78, .68);                                                                  // brings sunlit turf back to the palette's own green
     }`;
 
   // The sky is painted once into a wide picture. Rows bunch up near the horizon, where the detail is.
@@ -529,14 +529,14 @@ WP.world = (function () {
         float cover = n3(p * vec3(.32, 0., .32) + 11.) * .62 + n3(p * vec3(.85, 0., .85) + 5.) * .38;
         float d = 0., a = .5; vec3 q = p * 1.35;
         for (int i = 0; i < oct; i++) { d += a * n3(q); q = q * 2.17 + 7.3; a *= .5; }
-        float shape = smoothstep(.45, .78, cover) * smoothstep(0., .12, h) * (1. - smoothstep(.25, 1., h));
+        float shape = smoothstep(.50, .80, cover) * smoothstep(0., .12, h) * (1. - smoothstep(.25, 1., h));
         return clamp((d - .80 + shape * .62) * 3.2, 0., 1.);
       }
       void main() {
         float e = vUv.y * vUv.y * 1.5708, a = (vUv.x - .5) * 6.28318; vec3 d = vec3(sin(a) * cos(e), sin(e), -cos(a) * cos(e));
         float s = max(dot(d, uSun), 0.), up = d.y;
         vec3 sky = mix(uLow, uTop, 1. - exp(-up * 3.4)); sky = mix(sky, uTop * vec3(.62, .76, .92), smoothstep(.35, 1., up));
-        sky = mix(sky, vec3(.74, .81, .87), exp(-up * 11.) * .75);                     // milky horizon
+        sky = mix(sky, vec3(.70, .83, .95), exp(-up * 13.) * .65);                     // milky horizon
         sky += vec3(1., .82, .58) * (pow(s, 6.) * .10 + pow(s, 40.) * .22);
         // High thin streaks.
         vec2 c = d.xz / (up + .12); float ci = 0., w = .5; vec3 q = vec3(c.x * 1.1 + c.y * .4, c.y * 3.1, 3.);
@@ -552,7 +552,7 @@ WP.world = (function () {
               if (first == 0.) first = t;
               float od = 0.; for (int j = 1; j <= 5; j++) od += cloud(p + uSun * float(j) * .13, 4) * .13;
               float h = clamp((p.y - 1.1) / 1.5, 0., 1.);
-              vec3 light = vec3(1.75, 1.64, 1.48) * phase * (exp(-od * 4.2) * .75 + exp(-od * .9) * .30) + mix(vec3(.40, .47, .56), vec3(.62, .72, .84), h);
+              vec3 light = vec3(1.75, 1.64, 1.48) * phase * (exp(-od * 4.2) * .75 + exp(-od * .9) * .30) + mix(vec3(.54, .61, .70), vec3(.72, .82, .94), h);
               float ab = exp(-den * dt * 9.); sum += T * (1. - ab) * light; T *= ab; if (T < .02) break;
             }
             t += dt;
@@ -561,7 +561,7 @@ WP.world = (function () {
           sky = mix(sky, sum + sky * T, far);
         }
         gl_FragColor = vec4(sky, 1.);
-      }`, { uRnd: val(t), uTop: val(new THREE.Color(0.090, 0.235, 0.52)), uLow: val(new THREE.Color(0.46, 0.60, 0.73)) }, 12);
+      }`, { uRnd: val(t), uTop: val(new THREE.Color(0.060, 0.225, 0.62)), uLow: val(new THREE.Color(0.38, 0.60, 0.88)) }, 12);
     t.dispose();
 
     sky = new THREE.Mesh(new THREE.SphereGeometry(4600, 48, 24), shader({
@@ -581,7 +581,7 @@ WP.world = (function () {
     // Reflections and fill light on every physical material come from this same sky.
     const pm = new THREE.PMREMGenerator(renderer), s = new THREE.Scene(), tone = renderer.toneMapping;
     s.add(sky); renderer.toneMapping = THREE.NoToneMapping; sky.material.uniforms.uGain.value = 0.62; // keeps shadows properly dark next to the sun
-    const lower = new THREE.Mesh(new THREE.SphereGeometry(4000, 24, 8, 0, TAU, Math.PI / 2, Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.08, 0.095, 0.045), side: THREE.BackSide }));
+    const lower = new THREE.Mesh(new THREE.SphereGeometry(4000, 24, 8, 0, TAU, Math.PI / 2, Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.105, 0.110, 0.075), side: THREE.BackSide }));
     s.add(lower);
     scene.environment = pm.fromScene(s, 0, 1, 6000).texture;
     renderer.toneMapping = tone; scene.add(sky); sky.material.uniforms.uGain.value = 1; lower.geometry.dispose(); lower.material.dispose(); pm.dispose();
@@ -1996,7 +1996,7 @@ WP.world = (function () {
       last: pass(`uniform sampler2D uBloom; uniform float uTick;
         void main() {
           vec3 c = texture2D(uMap, vUv).rgb + texture2D(uBloom, vUv).rgb * .20; float l = dot(c, vec3(.2126, .7152, .0722));
-          c = max(mix(vec3(l), c, 1.10), 0.); vec2 q = vUv - .5; c *= 1. - dot(q, q) * .28;
+          c = max(mix(vec3(l), c, 1.14), 0.) * 1.10; vec2 q = vUv - .5; c *= 1. - dot(q, q) * .20;
           gl_FragColor = vec4(c, 1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -2029,7 +2029,7 @@ WP.world = (function () {
     camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.08, 7000);
     camera.position.set(0.9, 6.2, 4.4); camera.lookAt(6, 3, -60);
 
-    scene.add(new THREE.HemisphereLight('#cfe2f2', '#7d8a5c', FILL_POWER));
+    scene.add(new THREE.HemisphereLight('#dbe8f4', '#96937c', FILL_POWER));
     sun = new THREE.DirectionalLight(SUN_COLOR, SUN_POWER);
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.015; sun.shadow.camera.near = 1; sun.shadow.camera.far = 120;
     scene.add(sun, sun.target);

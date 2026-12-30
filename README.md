@@ -2,7 +2,7 @@
 
 MMORPG Golf Game prototype and proof of concept - inspired by Winning Putt: Golf Online
 
-![Hana on the first tee at Blossom Bay](docs/tee.jpg)
+![Choosing a golfer at Blossom Bay](docs/golfers.jpg)
 
 This is a playable one-hole prototype that runs in a browser. It was built to answer one question first: does the swing feel good?
 
@@ -15,7 +15,11 @@ You need to be online, because the 3D library and fonts load from the web. Nothi
 
 To watch the computer play, add `#watch` to the end of the address.
 
+Hover over a card to meet each golfer, and drag to turn them round.
+
 ## The swing
+
+![Hana on the first tee](docs/tee.jpg)
 
 Three clicks, or three presses of Space:
 
@@ -25,7 +29,7 @@ Three clicks, or three presses of Space:
 
 A PERFECT full shot earns a slow-motion cutscene. Click to skip it, or turn it off in the tuning panel.
 
-![A perfect strike in slow motion](docs/perfect-shot.jpg)
+![The finish of a perfect drive](docs/perfect-shot.jpg)
 
 | Key | Does |
 |---|---|

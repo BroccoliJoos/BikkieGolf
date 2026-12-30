@@ -18,7 +18,7 @@ Winning Putt is the reference for mood and finish. Do not copy its characters, l
 - Physically based materials (`MeshStandardMaterial` / `MeshPhysicalMaterial`), or custom shaders that match them.
 - `renderer.toneMapping = ACESFilmicToneMapping`, exposure 1.0, sRGB output. `scene.environment` = PMREM of our own sky.
 - Sun: directional, warm `#fff1dc`, intensity about 3.0, low enough for long soft shadows. Sky fill: hemisphere, about 0.6.
-- Late morning, light haze that turns distant hills blue-grey. The world module owns all of this.
+- Clear, sunny late morning: blue sky, bright turf, light haze that turns distant hills blue-grey. The world module owns all of this.
 - Skin: soft warm falloff at the shadow edge (wrap or a gentle ramp), faint sheen. A subtle anime ramp is good, hard bands are not.
 
 ## Golfers: adults, about 7.5 heads tall
@@ -26,10 +26,13 @@ Winning Putt is the reference for mood and finish. Do not copy its characters, l
 | Class | Golfer | Look |
 |---|---|---|
 | Power | **Kaito**, man, about 30 | Tall, broad shoulders, athletic. Short dark swept hair, light stubble. Fitted charcoal polo with a red shoulder panel, black tailored trousers, white glove, black and white golf shoes |
-| Balanced | **Hana**, woman, about 25 | Athletic, natural figure. Shoulder-length auburn hair with layers, white visor. Fitted white and navy polo, navy pleated golf skort with shorts underneath, white glove, white shoes |
+| Balanced | **Hana**, woman, about 25 | Athletic, natural figure. Shoulder-length chestnut hair with layers and a light fringe. Fitted white and navy polo, navy pleated golf skort with shorts underneath, white glove, white shoes |
 | Accuracy | **Mika**, woman, about 28 | Tall and slim, composed. Long deep-blue hair in a low ponytail, slim glasses. Sleeveless light-blue zip golf top with collar, white slim trousers, white glove, blue and white shoes |
 
 - Faces: anime-influenced but believable. Eyes a little larger than life with iris, lashes and highlights; defined nose, lips, brows and jaw.
+- Hair: big smooth sheets of strands that follow the style, a few loose hairs on top. Never rows of separate strips.
+- Skin and white cloth stay neutral: the grass must not tint them green.
+- Arms never pass through the body or each other. `DEV.clip()` in `dev/golfer.html` measures it for every club.
 - Clothes: collars, plackets, buttons, seams, cuffs, belts, hems and folds. Things a real golf brand would sell.
 - **Motion physics** on hair, cloth, ponytails, skirts, and soft tissue on every body, men included. Weighty, natural and damped:
   it follows the swing and settles. Noticeable, never the point of the shot. The slider still goes to 0 = rigid.

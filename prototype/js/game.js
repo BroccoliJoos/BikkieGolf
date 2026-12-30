@@ -36,12 +36,18 @@ WP.game = (function () {
   const windVec = () => ({ x: Math.sin(wind.heading) * wind.speed * tune.wind, z: -Math.cos(wind.heading) * wind.speed * tune.wind });
   const lie = () => course.surfaceAt(hole.ball.x, hole.ball.z);
 
+  // Golfers take about a second to make, so each one is made once and kept.
+  const cast = {};
+  function callUp(classId) {
+    const g = cast[classId] || (cast[classId] = WP.golfer.create(classId, { onBite }));
+    if (!g.group.parent) { g.setJiggle(tune.jiggle); scene.add(g.group); }
+    for (const id in cast) cast[id].group.visible = cast[id] === g;
+    return g;
+  }
+
   function start(classId) {
     cls = C.classes[classId];
-    if (golfer) { scene.remove(golfer.group); golfer.dispose(); }
-    golfer = WP.golfer.create(classId, { onBite });
-    golfer.setJiggle(tune.jiggle);
-    scene.add(golfer.group);
+    golfer = callUp(classId);
     WP.audio.init(); WP.audio.setVolume(tune.volume); WP.audio.ambience(true);
     WP.ui.showHud();
     newRound();
@@ -555,13 +561,54 @@ WP.game = (function () {
     WP.ui.flash(first ? "Practice: score won't count" : 'Again!', 'info');
   }
 
+  // ---------- Golfer select ----------
+  // The golfer under the pointer stands on the tee, facing the camera. Dragging turns them round.
+
+  const stage = { id: null, shown: null, turn: 0, spin: 0, held: 0 };
+  const STAGE = { x: 0.3, z: -2.3 };
+
+  function present(id) {
+    stage.id = id;
+    if (phase === 'title' && cast[id]) step(id);
+  }
+  function step(id) {
+    golfer = callUp(id);
+    stage.shown = id;
+    stage.turn = 0; stage.spin = 0.75; // turns in to face you
+    golfer.setPutting(false); golfer.setClub('DR');
+    placeOnStage();
+    golfer.play('show');
+  }
+  // Golfers stand a club's length from the ball, so shift them back to turn on the spot.
+  function placeOnStage() {
+    const a = golfer.group.rotation.y = facing(), o = golfer.footing, s = Math.sin(a), c = Math.cos(a);
+    golfer.group.position.set(STAGE.x - o.x * c - o.z * s, course.heightAt(STAGE.x, STAGE.z), STAGE.z + o.x * s - o.z * c);
+  }
+  const facing = () => -Math.PI / 2 + 0.22 + stage.turn + stage.spin;
+
+  function updateStage(dt) {
+    // Make the one that is wanted first, then the others while nobody is waiting for them.
+    if (stage.shown !== stage.id && phaseT > 0.05) step(stage.id);
+    else if (phaseT > 1.5 + 0.9 * Object.keys(cast).length) {
+      const next = Object.keys(C.classes).find(id => !cast[id]);
+      if (next) { callUp(next); callUp(stage.shown); }
+    }
+    if (!golfer) return;
+    stage.spin *= Math.exp(-6 * dt);
+    placeOnStage();
+    golfer.watch(camera.position);
+  }
+
   function backToTitle() {
     cinema(false);
     setPhase('title');
+    stage.shown = null;
     world.setAim(null, null); world.setPuttGrid(false); world.trail('none');
     world.setBall(0, 0, 0, false);
     if (golfer) golfer.group.visible = false;
-    WP.ui.showTitle(loadBest());
+    world.setFlag(false);
+    WP.ui.showTitle(loadBest()); // calls present() for the picked golfer
+    titleCamera(); snapTo();
   }
 
   const loadBest = () => {
@@ -643,13 +690,18 @@ WP.game = (function () {
     cam.wantLook.set(x, g.y + 1.05, z); cam.wantFov = 46; cam.rate = 4;
   }
 
+  // Golfer on the right, above the cards, with the hole behind.
+  function titleCamera() {
+    const y = course.heightAt(STAGE.x, STAGE.z), side = 0.38 * camera.aspect, sway = Math.sin(clock * 0.23) * 0.08;
+    const face = golfer && golfer.group.visible ? golfer.headPos(head.v).y : y + 1.6; // tall or short, the head sits at the same height on screen
+    cam.wantPos.set(STAGE.x - side + sway, face - 0.18 + Math.sin(clock * 0.31) * 0.02, STAGE.z + 4.4);
+    cam.wantLook.set(STAGE.x - side, face - 0.57, STAGE.z); cam.wantFov = 28; cam.rate = 5;
+  }
+
   function updateCamera(dt) {
     cam.ease = 1;
-    if (phase === 'title') {
-      const a = clock * 0.05;
-      cam.wantPos.set(30 + Math.sin(a) * 120, 38 + Math.sin(a * 1.7) * 8, -190 + Math.cos(a) * 130);
-      cam.wantLook.set(30, 2, -210); cam.wantFov = 52; cam.rate = 1.5;
-    } else if (phase === 'flight') flightCamera(dt);
+    if (phase === 'title') titleCamera();
+    else if (phase === 'flight') flightCamera(dt);
     else if (phase === 'settled') { if (shot && shot.sulk === 'on') portraitCamera(0); }
     else if (phase === 'holed') portraitCamera(0.95);
     else aimCamera();
@@ -690,7 +742,8 @@ WP.game = (function () {
     if (hitstop > 0) { hitstop -= dt; applyCamera(dt); world.update(dt * 0.15, clock); world.render(); return; }
 
     let speed = 1; // cutscenes slow the world down, never the camera or the controls
-    if (phase === 'aim') {
+    if (phase === 'title') updateStage(dt);
+    else if (phase === 'aim') {
       const dir = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
       if (dir) {
         keys.held = (keys.held || 0) + dt;
@@ -834,7 +887,7 @@ WP.game = (function () {
   function setTune(key, value) {
     tune[key] = value;
     if (key === 'volume') WP.audio.setVolume(value);
-    if (key === 'jiggle' && golfer) golfer.setJiggle(value);
+    if (key === 'jiggle') for (const id in cast) cast[id].setJiggle(value);
     if (key === 'wind') applyWind();
     aimDirty = true;
   }
@@ -847,7 +900,7 @@ WP.game = (function () {
     const resize = () => world.resize(window.innerWidth, window.innerHeight);
     window.addEventListener('resize', resize); resize();
     WP.ui.init(document.getElementById('ui'), {
-      onStart: start, onSwing: () => swingClick(now()), onAim: d => turn(d * (putting() ? 0.006 : 0.02)), onClub: changeClub,
+      onStart: start, onPick: present, onSpin: d => { stage.turn = wrap(stage.turn + d * 0.009); }, onSwing: () => swingClick(now()), onAim: d => turn(d * (putting() ? 0.006 : 0.02)), onClub: changeClub,
       onItem: useItem, onSkill: toggleSkill,
       onContact: (x, y) => { if (phase === 'aim') { hole.contact = { x: clamp(x, -1, 1), y: clamp(y, -1, 1) }; aimDirty = true; } },
       onViewPin: on => { viewPin = on && phase === 'aim'; }, onRehit: rehit, onRestart: playAgain,

@@ -110,6 +110,9 @@ create(classId) -> {
   clubHeadPos(target),   // same for the club head
   setPose(name, v),      // 'address' v ignored | 'backswing' 0..1 | 'downswing' 0..1 (1 = contact) | 'follow' 0..1
   play(name, onDone),    // one-shots: 'eat' (bikkie), 'drink', 'celebrate', 'sad'. Then back to address
+                         // 'show' = standing at ease for the golfer select. Lasts until the next setPose or play
+  watch(point),          // world position the golfer looks at during 'show'
+  footing,               // where the golfer stands, in the group's own space
   setClub(clubId),       // driver/wood, iron, wedge, putter shapes. Putter uses a small pendulum stroke
   setPutting(on),
   setJiggle(v),          // 0..1. 0 = completely rigid
@@ -138,7 +141,8 @@ Every call must be safe before `init()` and if WebAudio is missing.
 ```js
 init(rootEl, handlers)
   // handlers: onStart(classId), onSwing(), onAim(dir), onClub(dir), onItem(id), onSkill(), onContact(x, y),
-  //           onViewPin(on), onRehit(), onRestart(), onChangeClass(), onTune(key, value), onHover()
+  //           onViewPin(on), onRehit(), onRestart(), onChangeClass(), onTune(key, value), onHover(),
+  //           onPick(classId) when a golfer is highlighted on the title, onSpin(pixels) when the title is dragged sideways
 showTitle(best)       // class picker. best = {power, balanced, accuracy} lowest strokes, or null for each
 showHud()
 update(state)         // every frame; touch the DOM only when something changed

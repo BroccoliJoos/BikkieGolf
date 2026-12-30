@@ -35,10 +35,10 @@
   function gameLight(renderer, scene) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     const sky = new THREE.Scene(), c = document.createElement('canvas'); c.width = 16; c.height = 256;
-    const g = c.getContext('2d'), l = g.createLinearGradient(0, 0, 0, 256); l.addColorStop(0, '#3f7fc0'); l.addColorStop(0.42, '#a9cbe4'); l.addColorStop(0.5, '#d8e4ea'); l.addColorStop(0.52, '#6f8450'); l.addColorStop(1, '#55683a'); g.fillStyle = l; g.fillRect(0, 0, 16, 256);
+    const g = c.getContext('2d'), l = g.createLinearGradient(0, 0, 0, 256); l.addColorStop(0, '#3f7fc0'); l.addColorStop(0.42, '#a9cbe4'); l.addColorStop(0.5, '#d8e4ea'); l.addColorStop(0.52, '#7f8668'); l.addColorStop(1, '#6a7056'); g.fillStyle = l; g.fillRect(0, 0, 16, 256);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; sky.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 20), new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, toneMapped: false })));
     const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(sky, 0, 0.1, 100).texture; pm.dispose();
-    scene.add(new THREE.HemisphereLight('#cfe2f2', '#7d8a5c', 0.6));
+    scene.add(new THREE.HemisphereLight('#d6e4f0', '#8f8f78', 0.7));
     const sun = new THREE.DirectionalLight('#fff1dc', 3.0); sun.position.set(5, 7.5, 5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 0.02; sun.shadow.bias = -0.0004;
     Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 0.5, far: 30 }); scene.add(sun); return sun;
   }
@@ -112,6 +112,29 @@
   function strip(i, name, amount, poses, cols) { const P = poses || POSES; sheet(P.map(() => [name, i]), cols || 3, k => swingTo(golfers[i], P[k][0], P[k][1], amount || 1)); }
   // Contact sheet of a one-shot: play it and stop at each time.
   function acts(i, name, act, times, cols) { sheet(times.map(() => [name, i]), cols || 3, k => { const g = golfers[i]; swingTo(g, 'address'); g.play(act); for (let t = 0; t < times[k] - 1e-6; t += 1 / 60) g.update(1 / 60, wind); }); }
+  // Chest-up contact sheet. shots: [pose, v] or [one-shot, seconds, 1]. a = angle round the golfer, 0 = behind the ball.
+  const SWING = [['address', 0], ['backswing', 0.34], ['backswing', 0.66], ['backswing', 1], ['downswing', 0.62], ['downswing', 1], ['follow', 0.15], ['follow', 0.4], ['follow', 1]];
+  function upper(i, shots, a, cols, d) {
+    shots = shots || SWING; cols = cols || 3; const g = golfers[i], w = innerWidth, h = innerHeight, rows = Math.ceil(shots.length / cols), cw = w / cols, chh = h / rows, c = new THREE.PerspectiveCamera(30, cw / chh, 0.05, 50), l = new V();
+    golfers.forEach((q, k) => { q.group.visible = k === i; }); renderer.setScissorTest(true);
+    shots.forEach((p, k) => {
+      if (p[2]) { swingTo(g, 'address'); g.play(p[0]); for (let t = 0; t < p[1]; t += 1 / 60) g.update(1 / 60, null); } else swingTo(g, p[0], p[1], 1);
+      g.debug.bones.chest.getWorldPosition(l); l.y += 0.12; c.position.set(l.x + Math.sin(a) * (d || 1.7), l.y + 0.25, l.z + Math.cos(a) * (d || 1.7)); c.lookAt(l);
+      const x = (k % cols) * cw, y = h - (Math.floor(k / cols) + 1) * chh; renderer.setViewport(x, y, cw, chh); renderer.setScissor(x, y, cw, chh); renderer.render(scene, c);
+    });
+    renderer.setScissorTest(false); golfers.forEach(q => { q.group.visible = true; });
+  }
+  // Portraits. shots: [golfer, turn (0 = straight on)]. Heads up, as after a celebration.
+  function heads(shots, cols, d, dy, act) {
+    cols = cols || shots.length; const w = innerWidth, h = innerHeight, rows = Math.ceil(shots.length / cols), cw = w / cols, chh = h / rows, c = new THREE.PerspectiveCamera(20, cw / chh, 0.05, 50), l = new V(), f = new V();
+    golfers.forEach(g => { swingTo(g, 'address'); g.play(act || 'show'); for (let t = 0; t < 1.5; t += 1 / 60) g.update(1 / 60, null); }); renderer.setScissorTest(true);
+    shots.forEach((p, k) => {
+      const g = golfers[p[0]], q = g.debug.bones.head.getWorldQuaternion(new THREE.Quaternion()); golfers.forEach(o => { o.group.visible = o === g; });
+      g.headPos(l); f.set(Math.sin(p[1]), 0.04, Math.cos(p[1])).applyQuaternion(q); f.y = 0.04; c.position.copy(l).addScaledVector(f.normalize(), d || 1.15); l.y += dy === undefined ? -0.03 : dy; c.lookAt(l);
+      const x = (k % cols) * cw, y = h - (Math.floor(k / cols) + 1) * chh; renderer.setViewport(x, y, cw, chh); renderer.setScissor(x, y, cw, chh); renderer.render(scene, c);
+    });
+    renderer.setScissorTest(false); golfers.forEach(q => { q.group.visible = true; });
+  }
   // Club head distance from the ball (mm) at address and at contact after swings of several sizes, worst gap
   // between a wrist and its hand, and the lowest the club head gets.
   function measure() {
@@ -128,6 +151,32 @@
       g.setClub('DR'); g.setPose('address', 0);
     });
     return out.join('\n');
+  }
+
+
+  function gaps(g) {
+    const d = g.debug, D = d.D, B = d.bones, R = { power: 0.0535, balanced: 0.0415, accuracy: 0.0368 }[['power', 'balanced', 'accuracy'][golfers.indexOf(g)]] || 0.04, r1 = R * 0.85, r2 = R * 0.68, p = n => B[n].position, o = {};
+    const mix = (a, b, f) => new V().lerpVectors(a, b, f), seg = (a, b, c, e) => { let m = 9; const u = new V(), v = new V(); for (let i = 0; i <= 12; i++) for (let j = 0; j <= 12; j++) m = Math.min(m, u.lerpVectors(a, b, i / 12).distanceTo(v.lerpVectors(c, e, j / 12))); return m; };
+    const arms = ['L', 'R'].map((n, i) => ({ n, s: p('ua' + n), e: p('el' + n), w: d.hands[i].w })), [a, b] = arms, q = B.chest.quaternion.clone().invert(), y0 = d.model.yC, h = new V(0, D.hc, D.hz).applyQuaternion(p('head') && B.head.quaternion).add(p('head')), skull = 7.4 * D.headH / 22.3;
+    o.fores = seg(a.e, mix(a.e, a.w, 0.75), b.e, mix(b.e, b.w, 0.75)) - 2 * r2; o.upRforeL = seg(mix(b.s, b.e, 0.4), b.e, a.e, mix(a.e, a.w, 0.85)) - r1 - r2; o.upLforeR = seg(mix(a.s, a.e, 0.4), a.e, b.e, mix(b.e, b.w, 0.85)) - r1 - r2;
+    const trunk = v => { v.sub(p('chest')).applyQuaternion(q); return d.model.trunk(v.x, v.y + y0, v.z); };
+    for (const m of arms) {
+      o['up' + m.n + 'body'] = Math.min(trunk(mix(m.s, m.e, 0.7)), trunk(mix(m.s, m.e, 0.85)), trunk(m.e.clone())) - r1;
+      o['fore' + m.n + 'body'] = Math.min(...[0.25, 0.5, 0.75, 1].map(f => trunk(mix(m.e, m.w, f)))) - r2;
+      o['arm' + m.n + 'head'] = Math.min(seg(mix(m.s, m.e, 0.6), m.e, h, h) - r1, seg(m.e, m.w, h, h) - r2) - skull;
+    }
+    for (const k in o) o[k] *= 1000;
+    return o;
+  }
+  // Worst overlaps through a whole swing with each club.
+  function clip(clubs, limit) {
+    const rows = [];
+    golfers.forEach((g, i) => { for (const c of clubs || ['DR', '6I', 'SW', 'PT']) {
+      g.setClub(c); swingTo(g, 'address'); const worst = {};
+      for (const [n, N] of [['backswing', 30], ['downswing', 24], ['follow', 45]]) for (let k = 0; k <= N; k++) { g.setPose(n, k / N); g.update(1 / 60, null); const o = gaps(g); for (const q in o) if (!worst[q] || o[q] < worst[q][0]) worst[q] = [o[q], n + ' ' + (k / N).toFixed(2)]; }
+      rows.push(g.group.name.slice(7) + ' ' + c + ': ' + (Object.entries(worst).filter(e => e[1][0] < (limit === undefined ? -4 : limit)).map(([q, v]) => q + ' ' + v[0].toFixed(0) + ' @' + v[1]).join(', ') || 'clear'));
+    } g.setClub('DR'); g.setPose('address', 0); });
+    return rows.join('\n');
   }
 
   // Sudden pose changes that whip the hair and cloth. Each one gets a golfer who has been settled in a pose.
@@ -180,7 +229,7 @@
   const btn = (host, label, f) => { const b = document.createElement('button'); b.textContent = label; b.onclick = f; $(host).append(b); };
   let run = -1;
   btn('moves', 'swing', () => { run = 0; });
-  for (const n of ['eat', 'drink', 'celebrate', 'sad']) btn('moves', n, () => golfers.forEach(g => g.play(n)));
+  for (const n of ['eat', 'drink', 'celebrate', 'sad', 'show']) btn('moves', n, () => golfers.forEach(g => g.play(n)));
   for (const c of WP.config.clubs) btn('clubs', c.id, () => golfers.forEach(g => g.setClub(c.id)));
   for (const n of ['front', 'back', 'side', 'game', 'snack', 'holed', 'face']) btn('views', n, () => { fixed = { name: n, i: fixed ? (fixed.i + 1) % 3 : 1 }; });
   btn('views', 'free', () => { fixed = null; look.set(-0.6, 0.9, 0); });
@@ -206,7 +255,7 @@
   requestAnimationFrame(loop);
 
   window.DEV = {
-    THREE, golfers, buildMs: Math.round(performance.now() - t0), strip, acts, swingTo, measure, jolt, scene, renderer, wind, bites, swing, tick, frame, sheet, view, orbit,
+    THREE, golfers, buildMs: Math.round(performance.now() - t0), strip, acts, upper, heads, gaps, clip, swingTo, measure, jolt, scene, renderer, wind, bites, swing, tick, frame, sheet, view, orbit,
     set power(v) { power = v; }, set auto(v) { auto = v; last = performance.now(); }, set fixed(v) { fixed = v; },
     step(dt) { tick(dt || 1 / 60); frame(); },                           // advance once and draw
     run(sec) { for (let t = 0; t < sec; t += 1 / 60) tick(1 / 60); frame(); }

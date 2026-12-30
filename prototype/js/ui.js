@@ -104,7 +104,7 @@ WP.ui = (function () {
         <svg class="logo-arc" viewBox="0 0 440 74" aria-hidden="true" fill="none"><defs><linearGradient id="wpArc"><stop offset="0" stop-color="${GOLD}" stop-opacity="0"/><stop offset=".45" stop-color="${GOLD}"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>
           <path d="M2 66C150 72 318 58 424 13C322 52 152 62 2 66Z" fill="url(#wpArc)"/><circle cx="428" cy="11" r="6" fill="#fff"/></svg>
         <p class="tag">${K.name}<i></i>Prototype: one hole, three golfers</p></div>
-      <div class="pick"><h2>Choose your golfer</h2><div class="cards">${cards}</div></div>
+      <div class="pick"><h2>Choose your golfer<small>Drag to turn</small></h2><div class="cards">${cards}</div></div>
       <div class="howto glass">
         <div class="how-steps">
           <span class="how-title">Three clicks</span>
@@ -249,6 +249,12 @@ WP.ui = (function () {
       if (b.dataset.class) pick(Object.keys(C.classes).indexOf(b.dataset.class));
     });
 
+    // Drag anywhere off the cards to turn the golfer.
+    let spinAt = null;
+    R.title.addEventListener('pointerdown', e => { if (e.button === 0 && !e.target.closest('.card')) spinAt = e.clientX; });
+    window.addEventListener('pointermove', e => { if (spinAt === null) return; if (titleOn) call('onSpin', e.clientX - spinAt); spinAt = e.clientX; }, true);
+    ['pointerup', 'pointercancel', 'blur'].forEach(t => window.addEventListener(t, () => { spinAt = null; }, true));
+
     setupContact();
     setupHolds();
     setupTuning();
@@ -297,6 +303,7 @@ WP.ui = (function () {
     if (i < 0) return;
     picked = i;
     root.querySelectorAll('.card').forEach((n, k) => cls(n, 'picked', k === i));
+    call('onPick', Object.keys(C.classes)[i]);
   }
 
   function setupContact() {
